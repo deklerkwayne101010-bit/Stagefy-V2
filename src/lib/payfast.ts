@@ -86,7 +86,7 @@ function generateSignature(data: Record<string, string>, passPhrase?: string): s
   const sortedKeys = Object.keys(data).sort()
   
   const signatureString = sortedKeys
-    .map((key) => `${key}=${encodeURIComponent(data[key])}`)
+    .map((key) => `${key}=${encodeURIComponent(data[key]).replace(/%20/g, '+')}`)
     .join('&')
 
   const signaturePayload = passPhrase 

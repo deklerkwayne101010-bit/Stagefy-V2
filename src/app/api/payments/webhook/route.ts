@@ -25,11 +25,11 @@ function validateSignature(data: Record<string, string>): boolean {
     .sort()
 
   const sigString = sortedKeys
-    .map(k => `${k}=${encodeURIComponent(data[k])}`)
+    .map(k => `${k}=${encodeURIComponent(data[k]).replace(/%20/g, '+')}`)
     .join('&')
 
   const sigWithPassphrase = PAYFAST_PASSPHRASE
-    ? `${sigString}&passphrase=${encodeURIComponent(PAYFAST_PASSPHRASE)}`
+    ? `${sigString}&passphrase=${encodeURIComponent(PAYFAST_PASSPHRASE).replace(/%20/g, '+')}`
     : sigString
 
   const generatedSig = crypto
