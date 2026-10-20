@@ -1774,7 +1774,7 @@ Your prompt has been generated and added to the textbox below. Your ${data.uploa
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
             <h3 className="text-xl font-bold text-gray-900 mb-2">Choose Template Version</h3>
-            <p className="text-gray-500 mb-6">Select which AI model to use for your template</p>
+            <p className="text-gray-500 mb-6">Choose the quality tier for your template</p>
             
             <div className="space-y-3 mb-6">
               <button
@@ -1788,7 +1788,7 @@ Your prompt has been generated and added to the textbox below. Your ${data.uploa
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-semibold text-gray-900">Standard</p>
-                    <p className="text-sm text-gray-500">Fast & reliable results</p>
+                    <p className="text-sm text-gray-500">Medium quality — fast & reliable results</p>
                   </div>
                   <span className="text-lg font-bold text-blue-600">3 credits</span>
                 </div>
@@ -1808,7 +1808,7 @@ Your prompt has been generated and added to the textbox below. Your ${data.uploa
                       Pro
                       <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded">✨ NEW</span>
                     </p>
-                    <p className="text-sm text-gray-500">Higher quality output</p>
+                    <p className="text-sm text-gray-500">High quality output</p>
                   </div>
                   <span className="text-lg font-bold text-purple-600">5 credits</span>
                 </div>

@@ -1,4 +1,4 @@
-// API route for AI Template Builder (GPT Image 2 on Replicate)
+// API route for AI Template Builder (GPT Image 2.5 Sunburst on Replicate)
 import { NextResponse } from 'next/server'
 import {
   checkUserCredits,
@@ -46,8 +46,14 @@ console.log('API Environment check:', {
   hasReplicateToken: !!process.env.REPLICATE_API_TOKEN
 })
 
-// GPT Image 2 model on Replicate
-const GPT_IMAGE_2_MODEL = 'openai/gpt-image-2'
+// GPT Image 2.5 Sunburst model on Replicate
+const TEMPLATE_IMAGE_MODEL = 'openai/gpt-image-2.5-sunburst'
+
+// Model variant (quality tier) per template version
+const QUALITY_BY_VERSION: Record<string, 'medium' | 'high'> = {
+  standard: 'medium',
+  pro: 'high',
+}
 
 export async function POST(request: Request) {
   try {
@@ -65,8 +71,8 @@ export async function POST(request: Request) {
     const templateVersion = version || 'standard'
     const isPro = templateVersion === 'pro'
 
-    // GPT Image 2 quality: standard = medium, pro = high
-    const quality = isPro ? 'high' : 'medium'
+    // GPT Image 2.5 Sunburst quality: standard = medium, pro = high
+    const quality = QUALITY_BY_VERSION[templateVersion] || 'medium'
 
     // Set credit cost based on version
     const creditCost = isPro ? 5 : 3
@@ -128,7 +134,7 @@ export async function POST(request: Request) {
 
       const finalPrompt = prompt || 'Create a professional listing template'
 
-      // GPT Image 2 unified input — quality tier distinguishes standard (low) vs pro (auto)
+      // GPT Image 2.5 Sunburst unified input — quality tier distinguishes standard (medium) vs pro (high)
       gptImageInput = {
         prompt: finalPrompt,
         input_images: images && images.length > 0 ? images : [],
@@ -140,11 +146,11 @@ export async function POST(request: Request) {
         number_of_images: 1,
       }
 
-      console.log(`Using ${GPT_IMAGE_2_MODEL} — quality: ${quality} (${templateVersion})`)
+      console.log(`Using ${TEMPLATE_IMAGE_MODEL} — quality: ${quality} (${templateVersion})`)
 
       // Call Replicate API for template generation
       // Use async polling approach for longer running generations
-      const response = await fetch(`https://api.replicate.com/v1/models/${GPT_IMAGE_2_MODEL}/predictions`, {
+      const response = await fetch(`https://api.replicate.com/v1/models/${TEMPLATE_IMAGE_MODEL}/predictions`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${process.env.REPLICATE_API_TOKEN}`,
@@ -162,7 +168,7 @@ export async function POST(request: Request) {
       }
 
       let prediction = await response.json()
-      console.log(`${GPT_IMAGE_2_MODEL} response:`, prediction)
+      console.log(`${TEMPLATE_IMAGE_MODEL} response:`, prediction)
 
       // Poll for completion if prediction is not yet complete
       if (prediction.status === 'starting' || prediction.status === 'processing') {
@@ -186,7 +192,7 @@ export async function POST(request: Request) {
         }
       }
 
-      console.log(`${GPT_IMAGE_2_MODEL} output:`, prediction.output)
+      console.log(`${TEMPLATE_IMAGE_MODEL} output:`, prediction.output)
 
       // Check if prediction succeeded
       if (prediction.status === 'failed') {

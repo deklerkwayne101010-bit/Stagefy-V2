@@ -14,7 +14,7 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 - [x] Main dashboard with credit balance and quick actions
 - [x] AI Photo Editing page (Qwen Image Edit Plus)
 - [x] Image to Video page (Replicate)
-- [x] AI Template Builder page (Google Nano Banana Pro)
+- [x] AI Template Builder page (GPT Image 2.5 Sunburst)
 - [x] CRM with Contacts, Listings, and Media management
 - [x] Billing & Credits page with subscription plans
 - [x] Admin Dashboard for user and usage monitoring
@@ -117,6 +117,16 @@ Users on the free tier (subscription_tier='free' with 0 credits) get 3 free AI a
 | Webhook handler | ✅ Complete |
 | Failed payment handling | ✅ Complete |
 
+## AI Models (Replicate)
+
+| Feature | Model | Notes |
+|---------|-------|-------|
+| AI Template Builder | `openai/gpt-image-2.5-sunburst` | `quality` = `medium` (standard, 3 credits) / `high` (pro, 5 credits) |
+| AI Photo Editing | `qwen/qwen-image-edit-2511` | 1 credit |
+| Image to Video | `kwaivgi/kling-v3-omni-video` | Replicate |
+| Video Make Studio | `prunaai/p-video`, `xai/grok-imagine-video` | Per-clip credits |
+| Description / Prompt Generation | `openai/gpt-4.1-nano` | No credits |
+
 ## Template Builder Types
 
 | Template Type | Description |
@@ -187,3 +197,5 @@ PAYFAST_ENVIRONMENT=sandbox # or 'live'
 | 2026-02-05 | **Synced all commits to GitHub repository** |
 | 2026-08-15 | Added admin user usage history tab with chronological activity feed, agent name mapping, and time range filters (24h/7d/30d/all/custom) |
 | 2026-08-15 | Built Video Make Studio: batch image-to-video wizard with 7 steps (format, images, calling card, generate, review, transition, finish), sequential Replicate processing, FFmpeg WASM stitching, credit reservation/refund, retry logic, and media library save |
+| 2026-10-20 | Fixed PayFast ITN signature validation - `encodeURIComponent` encoded spaces as `%20` but PayFast expects `+`, causing all payments to be rejected and credits never allocated |
+| 2026-10-20 | Switched AI Template Builder to Replicate model `openai/gpt-image-2.5-sunburst`; variant (quality) is `medium` for standard, `high` for pro |
