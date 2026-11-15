@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS crm_contacts (
   name text NOT NULL,
   email text,
   phone text,
-  type text DEFAULT 'lead' CHECK (type IN ('lead', 'prospect', 'buyer', 'seller', 'tenant', 'landlord')),
+  "type" text DEFAULT 'lead' CHECK ("type" IN ('lead', 'prospect', 'buyer', 'seller', 'tenant', 'landlord')),
   status text DEFAULT 'new' CHECK (status IN ('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'closed', 'lost')),
   source text,
   address text,
@@ -271,7 +271,7 @@ CREATE INDEX IF NOT EXISTS idx_calendar_settings_user_id ON calendar_settings(us
 CREATE TABLE IF NOT EXISTS user_notifications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  type text NOT NULL,
+  "type" text NOT NULL,
   title text NOT NULL,
   message text,
   data jsonb DEFAULT '{}',

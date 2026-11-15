@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS user_notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,
+  "type" TEXT NOT NULL,
   title TEXT NOT NULL,
   message TEXT,
   data JSONB DEFAULT '{}',

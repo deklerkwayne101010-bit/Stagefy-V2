@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS users (
   brokerage text,
   market text,
   use_case use_case DEFAULT 'all',
-  role user_role DEFAULT 'agent',
+  "role" user_role DEFAULT 'agent',
   credits integer DEFAULT 50,
   subscription_tier subscription_tier DEFAULT 'free',
   free_usage_used integer DEFAULT 0,
@@ -160,7 +160,7 @@ CREATE TABLE IF NOT EXISTS credit_transactions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid REFERENCES users(id) ON DELETE CASCADE,
   amount integer NOT NULL,
-  type credit_transaction_type NOT NULL,
+  "type" credit_transaction_type NOT NULL,
   description text,
   subscription_id uuid REFERENCES subscriptions(id) ON DELETE SET NULL,
   reference_id text,
@@ -172,7 +172,7 @@ CREATE TABLE IF NOT EXISTS projects (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid REFERENCES users(id) ON DELETE CASCADE,
   name text NOT NULL,
-  type project_type NOT NULL,
+  "type" project_type NOT NULL,
   status job_status DEFAULT 'pending',
   credit_cost integer DEFAULT 0,
   input_data jsonb DEFAULT '{}',
@@ -207,7 +207,7 @@ CREATE TABLE IF NOT EXISTS crm_contacts (
   name text NOT NULL,
   email text,
   phone text,
-  type contact_type DEFAULT 'other',
+  "type" contact_type DEFAULT 'other',
   status contact_status DEFAULT 'lead',
   notes text,
   tags text[] DEFAULT '{}',
@@ -242,7 +242,7 @@ CREATE TABLE IF NOT EXISTS media_items (
   listing_id uuid REFERENCES crm_listings(id) ON DELETE SET NULL,
   contact_id uuid REFERENCES crm_contacts(id) ON DELETE SET NULL,
   project_id uuid REFERENCES projects(id) ON DELETE SET NULL,
-  type media_type NOT NULL,
+  "type" media_type NOT NULL,
   title text,
   description text,
   url text NOT NULL,
@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS templates (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid REFERENCES users(id) ON DELETE CASCADE,
   name text NOT NULL,
-  type template_type NOT NULL,
+  "type" template_type NOT NULL,
   description text,
   thumbnail_url text,
   output_url text,
@@ -276,7 +276,7 @@ CREATE TABLE IF NOT EXISTS templates (
 CREATE TABLE IF NOT EXISTS notifications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid REFERENCES users(id) ON DELETE CASCADE,
-  type notification_type NOT NULL,
+  "type" notification_type NOT NULL,
   title text NOT NULL,
   message text NOT NULL,
   read boolean DEFAULT false,
@@ -402,10 +402,10 @@ CREATE POLICY "Users can manage own templates" ON templates FOR ALL USING (auth.
 CREATE POLICY "Users can view own notifications" ON notifications FOR SELECT USING (auth.uid() = user_id);
 CREATE POLICY "Users can manage own notifications" ON notifications FOR ALL USING (auth.uid() = user_id);
 CREATE POLICY "Admins can view audit log" ON admin_audit_log FOR SELECT USING (
-  EXISTS (SELECT 1 FROM users WHERE id = auth.uid() AND role = 'admin')
+  EXISTS (SELECT 1 FROM users WHERE id = auth.uid() AND "role" = 'admin')
 );
 CREATE POLICY "Admins can create audit entries" ON admin_audit_log FOR INSERT WITH CHECK (
-  EXISTS (SELECT 1 FROM users WHERE id = auth.uid() AND role = 'admin')
+  EXISTS (SELECT 1 FROM users WHERE id = auth.uid() AND "role" = 'admin')
 );
 
 -- ============================================
