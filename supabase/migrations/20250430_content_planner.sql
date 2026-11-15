@@ -230,7 +230,7 @@ BEGIN
     -- Generate next occurrences based on frequency
     IF rec.recurrence_pattern->>'frequency' = 'daily' THEN
       -- Add daily posts
-      FOR i IN 1..30 LOOP  -- Generate next 30 days
+      FOR i IN 1 .. 30 LOOP  -- Generate next 30 days
         next_date := rec.scheduled_date + (i * INTERVAL '1 day');
         IF NOT EXISTS (
           SELECT 1 FROM content_calendar
@@ -253,7 +253,7 @@ BEGIN
       END LOOP;
     ELSIF rec.recurrence_pattern->>'frequency' = 'weekly' THEN
       -- Add weekly posts
-      FOR i IN 1..12 LOOP  -- Generate next 12 weeks
+      FOR i IN 1 .. 12 LOOP  -- Generate next 12 weeks
         next_date := rec.scheduled_date + (i * INTERVAL '1 week');
         IF NOT EXISTS (
           SELECT 1 FROM content_calendar
