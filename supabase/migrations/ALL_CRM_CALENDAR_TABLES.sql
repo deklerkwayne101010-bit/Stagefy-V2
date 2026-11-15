@@ -10,9 +10,17 @@
 -- Create users table if it doesn't exist
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  email text,
-  full_name text,
+  email text UNIQUE NOT NULL,
+  full_name text NOT NULL,
+  brokerage text,
+  market text,
+  use_case text DEFAULT 'all',
+  "role" text DEFAULT 'agent',
+  credits integer DEFAULT 50,
+  subscription_tier text DEFAULT 'free',
+  free_usage_used integer DEFAULT 0,
   avatar_url text,
+  phone text,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
@@ -21,8 +29,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger AS $$
 BEGIN
-  INSERT INTO public.users (id, email, full_name, avatar_url)
-  VALUES (new.id, new.email, new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'avatar_url');
+  INSERT INTO public.users (id, email, full_name)
+  VALUES (new.id, new.email, new.raw_user_meta_data->>'full_name');
   RETURN new;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
