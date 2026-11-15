@@ -448,42 +448,42 @@ CREATE TRIGGER update_contacts_modtime BEFORE UPDATE ON crm_contacts FOR EACH RO
 CREATE TRIGGER update_listings_modtime BEFORE UPDATE ON crm_listings FOR EACH ROW EXECUTE FUNCTION update_modified_column();
 CREATE TRIGGER update_templates_modtime BEFORE UPDATE ON templates FOR EACH ROW EXECUTE FUNCTION update_modified_column();
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Allow authenticated users to select files" ON storage.objects
     FOR SELECT
     TO authenticated
     USING (bucket_id = 'uploads');
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Allow authenticated users to insert files" ON storage.objects
     FOR INSERT
     TO authenticated
     WITH CHECK (bucket_id = 'uploads');
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Allow authenticated users to update files" ON storage.objects
     FOR UPDATE
     TO authenticated
     USING (bucket_id = 'uploads')
     WITH CHECK (bucket_id = 'uploads');
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Allow authenticated users to delete files" ON storage.objects
     FOR DELETE
     TO authenticated
     USING (bucket_id = 'uploads' AND auth.uid() = owner);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
 -- ============================================
 -- SHOP TABLES (Idempotent - Safe to run multiple times)
@@ -564,70 +564,70 @@ ALTER TABLE shop_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE shop_orders ENABLE ROW LEVEL SECURITY;
 
 -- Shop Products Policies
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Anyone can view active shop_products" ON shop_products
     FOR SELECT TO public
     USING (status = 'active');
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Anyone can view all shop_products" ON shop_products
     FOR SELECT TO authenticated
     USING (true);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Authenticated can insert shop_products" ON shop_products
     FOR INSERT TO authenticated
     WITH CHECK (true);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Authenticated can update shop_products" ON shop_products
     FOR UPDATE TO authenticated
     USING (true);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Authenticated can delete shop_products" ON shop_products
     FOR DELETE TO authenticated
     USING (true);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
 -- Shop Orders Policies
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Users can view own shop_orders" ON shop_orders
     FOR SELECT TO authenticated
     USING (auth.uid() = user_id);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Users can insert own shop_orders" ON shop_orders
     FOR INSERT TO authenticated
     WITH CHECK (auth.uid() = user_id);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
-DO $ BEGIN
+DO $$ BEGIN
     CREATE POLICY "Users can update own shop_orders" ON shop_orders
     FOR UPDATE TO authenticated
     USING (auth.uid() = user_id);
-EXCEPTION
+    EXCEPTION
     WHEN duplicate_object THEN null;
-END $;
+END $$;
 
 -- ============================================
 -- DONE
