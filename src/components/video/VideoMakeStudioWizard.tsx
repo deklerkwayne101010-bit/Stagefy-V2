@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { FFmpeg } from '@ffmpeg/ffmpeg'
 import { useAuth } from '@/lib/auth-context'
-import { uploadImage } from '@/lib/supabase'
+import { uploadImage, uploadMedia } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -415,7 +415,7 @@ export function VideoMakeStudioWizard() {
 
     try {
       const file = new File([resultBlob], `stagefy-video-${Date.now()}.mp4`, { type: 'video/mp4' })
-      const result = await uploadImage(file, user.id)
+      const result = await uploadMedia(file, user.id, 'video')
       if (result.error) {
         throw result.error
       }

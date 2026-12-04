@@ -8,18 +8,13 @@ import { Card, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input, Textarea, Select } from '@/components/ui/Input'
 import { CreditBadge } from '@/components/ui/Badge'
-import { TemplateSelectionModal } from '@/components/templates/TemplateSelectionModal'
 import { ProfessionalTemplateWizard } from '@/components/templates/ProfessionalTemplateWizard'
 import { InfographicWizard } from '@/components/templates/InfographicWizard'
 import { HolidayPromoWizard } from '@/components/templates/HolidayPromoWizard'
 import { TestimonialWizard } from '@/components/templates/TestimonialWizard'
 import { AgentShowcaseWizard } from '@/components/templates/AgentShowcaseWizard'
-import { LayoutGenerationPopup } from '@/components/templates/LayoutGenerationPopup'
-import { PromptReviewInterface } from '@/components/templates/PromptReviewInterface'
-import { AgentProfilePopup } from '@/components/templates/AgentProfilePopup'
 import { AiTemplatesFirstVisitPopup } from '@/components/templates/AiTemplatesFirstVisitPopup'
 import { buildColorPalettePrompt } from '@/components/templates/colorPrompt'
-import { TEMPLATE_CATEGORIES, type TemplateCategory } from '@/lib/types'
 
 // Marketplace Templates - Preset templates available to all users
 const marketplaceTemplates: { id: number; name: string; type: string; thumbnail: string; description: string }[] = [
@@ -184,19 +179,7 @@ export default function TemplatesPage() {
    const [showFirstVisitPopup, setShowFirstVisitPopup] = useState(false)
    const [pendingTemplateType, setPendingTemplateType] = useState<string | null>(null)
 
-   // Legacy Modal State (kept for backward compatibility)
-  const [showTemplateModal, setShowTemplateModal] = useState(false)
-  const [showLayoutPopup, setShowLayoutPopup] = useState(false)
-  const [showPromptReview, setShowPromptReview] = useState(false)
-  const [showAgentPopup, setShowAgentPopup] = useState(false)
-  const [selectedCategory, setSelectedCategory] = useState<TemplateCategory | null>(null)
-  const [generatedLayout, setGeneratedLayout] = useState<{
-    prompt: string
-    layoutStructure: any
-  } | null>(null)
-  const [isGeneratingLayout, setIsGeneratingLayout] = useState(false)
-
-  // Load agent profile and agency brands on mount
+   // Load agent profile and agency brands on mount
   useEffect(() => {
     const loadAgentProfile = async () => {
       try {
@@ -540,7 +523,7 @@ export default function TemplatesPage() {
     } catch (err: any) {
       console.error('Template generation error:', err)
       setError(err.message || 'Failed to create template. Please try again.')
-      setResult({ outputUrl: 'https://example.com/template.jpg', isWatermarked: true })
+      setResult(null)
     } finally {
       setLoading(false)
     }
@@ -555,72 +538,6 @@ export default function TemplatesPage() {
         thumbnail: result.outputUrl,
       }, ...prev])
     }
-  }
-
-  // Professional Template Workflow Handlers
-  const handleSelectTemplate = (category: TemplateCategory) => {
-    setSelectedCategory(category)
-  }
-
-  const handleGenerateLayout = (category: TemplateCategory) => {
-    // Just show the popup - API call happens when user clicks "Generate Layout" in popup
-    setSelectedCategory(category)
-    setShowLayoutPopup(true)
-  }
-
-  const handleLayoutConfirm = async () => {
-    if (!selectedCategory) return
-    
-    setIsGeneratingLayout(true)
-    setError(null)
-
-    try {
-      const { supabase } = await import('@/lib/supabase')
-      const { data: { session } } = await supabase.auth.getSession()
-
-      const response = await fetch('/api/ai/template/layout', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}),
-        },
-        body: JSON.stringify({ templateCategory: selectedCategory }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to generate layout')
-      }
-
-      const data = await response.json()
-      setGeneratedLayout({
-        prompt: data.prompt,
-        layoutStructure: data.layoutStructure,
-      })
-      setShowLayoutPopup(false)
-      setShowPromptReview(true)
-    } catch (err: any) {
-      console.error('Layout generation error:', err)
-      setError(err.message || 'Failed to generate layout')
-    } finally {
-      setIsGeneratingLayout(false)
-    }
-  }
-
-  const handleReviewConfirm = (finalPrompt: string, layoutStructure: any) => {
-    // After review, show agent profile popup
-    setShowPromptReview(false)
-    setShowAgentPopup(true)
-  }
-
-  const handleAgentConfirm = (data: {
-    includeAgent: boolean
-    agentData?: any
-    brand?: any
-  }) => {
-    setShowAgentPopup(false)
-    // For now, show success message - full implementation would continue to image placement
-    setError(null)
-    alert(`Professional template workflow started!\nCategory: ${selectedCategory}\nInclude Agent: ${data.includeAgent}`)
   }
 
   return (
@@ -1708,69 +1625,12 @@ Your prompt has been generated and added to the textbox below. Your ${data.uploa
            setIncludeAgentProfile(data.includeAgent)
            setPrompt(data.generatedPrompt)
 
-           alert(`✅ Agent Showcase ready!\n\nYour prompt has been generated. Click "Generate Template" to create your agent showcase.`)
-         }}
-        />
-
-       {/* Legacy Template Selection Modal (kept for backward compatibility) */}
-      <TemplateSelectionModal
-        isOpen={showTemplateModal}
-        onClose={() => setShowTemplateModal(false)}
-        onSelect={handleSelectTemplate}
-        onGenerateLayout={handleGenerateLayout}
-      />
-
-      {selectedCategory && (
-        <LayoutGenerationPopup
-          isOpen={showLayoutPopup}
-          template={{
-            id: 'temp',
-            name: TEMPLATE_CATEGORIES.find(c => c.value === selectedCategory)?.label || 'Template',
-            category: selectedCategory,
-            icon: TEMPLATE_CATEGORIES.find(c => c.value === selectedCategory)?.icon || '✨',
-          }}
-          isGenerating={isGeneratingLayout}
-          onConfirm={handleLayoutConfirm}
-          onCancel={() => {
-            setShowLayoutPopup(false)
-            setSelectedCategory(null)
+         alert(`✅ Agent Showcase ready!\n\nYour prompt has been generated. Click "Generate Template" to create your agent showcase.`)
           }}
         />
-      )}
 
-      {generatedLayout && (
-        <PromptReviewInterface
-          isOpen={showPromptReview}
-          category={selectedCategory || 'modern'}
-          generatedPrompt={generatedLayout.prompt}
-          layoutStructure={generatedLayout.layoutStructure.sections}
-          onConfirm={handleReviewConfirm}
-          onRegenerate={() => {
-            setShowPromptReview(false)
-            if (selectedCategory) {
-              handleGenerateLayout(selectedCategory)
-            }
-          }}
-          onCancel={() => {
-            setShowPromptReview(false)
-            setGeneratedLayout(null)
-            setSelectedCategory(null)
-          }}
-        />
-      )}
-
-      <AgentProfilePopup
-        isOpen={showAgentPopup}
-        onConfirm={handleAgentConfirm}
-        onCancel={() => {
-          setShowAgentPopup(false)
-          setSelectedCategory(null)
-          setGeneratedLayout(null)
-        }}
-      />
-
-      {/* Version Selection Popup */}
-      {showVersionPopup && (
+       {/* Version Selection Popup */}
+       {showVersionPopup && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
             <h3 className="text-xl font-bold text-gray-900 mb-2">Choose Template Version</h3>

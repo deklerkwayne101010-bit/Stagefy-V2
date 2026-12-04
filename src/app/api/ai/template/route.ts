@@ -47,7 +47,7 @@ console.log('API Environment check:', {
 })
 
 // GPT Image 2 model on Replicate
-const GPT_IMAGE_2_MODEL = 'openai/gpt-image-2'
+const GPT_IMAGE_2_MODEL = 'openai/gpt-image-2.6-sunburst'
 
 export async function POST(request: Request) {
   try {
@@ -65,8 +65,8 @@ export async function POST(request: Request) {
     const templateVersion = version || 'standard'
     const isPro = templateVersion === 'pro'
 
-    // GPT Image 2 quality: standard = medium, pro = high
-    const quality = isPro ? 'high' : 'medium'
+    // GPT Image 2 quality — always high (variant: High)
+    const quality = 'high'
 
     // Set credit cost based on version
     const creditCost = isPro ? 5 : 3
@@ -113,9 +113,9 @@ export async function POST(request: Request) {
       )
     }
 
-    // Reserve credits using template_generation operation
-    // The actual credit amount is determined by creditCost variable based on version
-    const reservation = await reserveCredits(userIdStr, 'template_generation', `template-${Date.now()}`, creditCost)
+    // Reserve credits using template_generation operation (single projectId for reserve + refund idempotency)
+    const projectId = `template-${Date.now()}`
+    const reservation = await reserveCredits(userIdStr, 'template_generation', projectId, creditCost)
     if (!reservation.success) {
       return NextResponse.json(
         { error: reservation.error || 'Failed to reserve credits' },
@@ -153,6 +153,7 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           input: gptImageInput,
         }),
+        signal: AbortSignal.timeout(120000),
       })
 
       if (!response.ok) {
@@ -177,7 +178,8 @@ export async function POST(request: Request) {
           const statusResponse = await fetch(`https://api.replicate.com/v1/predictions/${prediction.id}`, {
             headers: {
               'Authorization': `Bearer ${process.env.REPLICATE_API_TOKEN}`,
-            }
+            },
+            signal: AbortSignal.timeout(120000),
           })
           
           prediction = await statusResponse.json()
@@ -283,18 +285,14 @@ export async function POST(request: Request) {
          isWatermarked: false,
        })
     } catch (aiError) {
-      // Refund credits on failure - use same operation, pass the actual credit cost
-      await refundCredits(userIdStr, 'template_generation', `template-${Date.now()}`, creditCost)
+      // Refund credits on failure - use same projectId as reservation for idempotency
+      await refundCredits(userIdStr, 'template_generation', projectId, creditCost)
       
-      // Return mock response for demo
-      return NextResponse.json({
-        outputUrl: 'https://example.com/template.jpg',
-        jobId: 'demo-job-' + Date.now(),
-        creditsUsed: 0,
-        remainingCredits: await checkUserCredits(userIdStr),
-        isWatermarked: true,
-        demo: true,
-      })
+      // Return real error instead of faking success
+      return NextResponse.json(
+        { error: aiError instanceof Error ? aiError.message : 'Template generation failed' },
+        { status: 502 }
+      )
     }
   } catch (error) {
     console.error('Template generation error:', error)

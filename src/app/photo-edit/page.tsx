@@ -10,6 +10,9 @@ import { Input, Textarea } from '@/components/ui/Input'
 import { CreditBadge } from '@/components/ui/Badge'
 import { uploadImage, getUploadHistory } from '@/lib/supabase'
 
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
+const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+
 const presets = [
   { id: 'auto-enhance', name: 'Auto Enhance (Indoors)', icon: '✨', prompt: 'Professionally enhance this real estate photo as if taken by a professional real estate photographer. Brighten up the rooms appropriately to make them look well-lit and inviting. Improve overall image quality, make it crystal clear and sharp, optimize brightness and contrast for perfect exposure, enhance colors to be natural and vibrant, remove any noise or imperfections, improve sharpness and clarity, and create a clean professional look. Make the property look bright, welcoming, and perfectly lit. Gently reduce visible clutter or mess where safe to do so, but do not remove essential furniture, fixtures, appliances, or permanent elements - keep all structural and functional items intact. Do not change the property structure, layout, or permanent features - only enhance the quality, lighting, and give the photo a lightly tidied, expertly shot appearance.' },
   { id: 'auto-enhance-outdoors', name: 'Auto Enhance (Outdoors)', icon: '🌿', prompt: 'Subtly enhance this outdoor real estate photo without changing any elements. Only improve the existing scene: gently brighten and balance exposure, reduce haze or overexposure, enhance natural color accuracy, and bring out fine details in the house exterior, roof, windows, walls, yard, grass, driveway, walkways, and landscaping exactly as they appear. Remove any cars and people from the frame, and make the sky nice and bright. Do not replace, remove, add, or reshape any objects, surfaces, vegetation, structures, or fixtures. The property and surroundings must remain identical - only the clarity and lighting quality should improve.' },
@@ -42,6 +45,7 @@ export default function PhotoEditPage() {
   const [isWatermarked, setIsWatermarked] = useState(false)
   const [uploadHistory, setUploadHistory] = useState<Array<{ id: string; url: string; created_at: string }>>([])
   const [uploading, setUploading] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
   const [useReference, setUseReference] = useState(false)
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null)
   const [savedPrompts, setSavedPrompts] = useState<Array<{ id: string; name: string; prompt: string }>>([])
@@ -121,48 +125,60 @@ export default function PhotoEditPage() {
     fetchUploadHistory()
   }, [user?.id])
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, isReference = false) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      setUploading(true)
-      let uploadedUrl: string | null = null
-      
-      try {
-        // Upload to Supabase if user is logged in
-        if (user?.id) {
-          const { data, error } = await uploadImage(file, user.id)
-          if (error) {
-            console.warn('Supabase upload failed, using local preview:', error)
-          } else if (data) {
-            // Store Supabase URL for AI processing
-            uploadedUrl = data.url
-            
-            // Add to upload history
-            setUploadHistory(prev => [
-              { id: data.id, url: data.url, created_at: new Date().toISOString() },
-              ...prev.slice(0, 9)
-            ])
-          }
-        }
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement> | DragEvent, isReference = false) => {
+    // Handle both change events and drag events
+    const file = 'target' in (e as any) && (e as any).target ? (e as any).target.files?.[0] : (e as any).dataTransfer?.files?.[0]
+    if (!file) return
 
-        // Show local preview
-        const reader = new FileReader()
-        reader.onload = (event) => {
-          if (isReference) {
-            setReferenceImage(event.target?.result as string)
-            // Use Supabase URL if available, otherwise local preview
-            setReferenceImageUrl(uploadedUrl)
-          } else {
-            setTargetImage(event.target?.result as string)
-            // Use Supabase URL if available, otherwise local preview
-            setTargetImageUrl(uploadedUrl)
-            setProcessedImage(null)
-          }
+    // Validate file type
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setError(`Unsupported file type: ${file.type}. Please upload PNG, JPG, or WebP images.`)
+      return
+    }
+
+    // Validate file size (10MB max)
+    if (file.size > MAX_FILE_SIZE) {
+      setError(`File too large (${Math.round(file.size / 1024 / 1024)}MB). Max 10MB allowed.`)
+      return
+    }
+
+    setUploading(true)
+    setDragOver(false)
+    let uploadedUrl: string | null = null
+    
+    try {
+      // Upload to Supabase if user is logged in
+      if (user?.id) {
+        const { data, error } = await uploadImage(file, user.id)
+        if (error) {
+          console.warn('Supabase upload failed, using local preview:', error)
+          setError('Cloud upload failed; using local preview only.')
+        } else if (data) {
+          uploadedUrl = data.url
+          
+          // Add to upload history
+          setUploadHistory(prev => [
+            { id: data.id, url: data.url, created_at: new Date().toISOString() },
+            ...prev.slice(0, 9)
+          ])
         }
-        reader.readAsDataURL(file)
-      } finally {
-        setUploading(false)
       }
+
+      // Show local preview
+      const reader = new FileReader()
+      reader.onload = (event) => {
+        if (isReference) {
+          setReferenceImage(event.target?.result as string)
+          setReferenceImageUrl(uploadedUrl)
+        } else {
+          setTargetImage(event.target?.result as string)
+          setTargetImageUrl(uploadedUrl)
+          setProcessedImage(null)
+        }
+      }
+      reader.readAsDataURL(file)
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -179,7 +195,11 @@ export default function PhotoEditPage() {
 
   const handlePresetClick = (preset: typeof presets[0]) => {
     setSelectedPreset(preset.id)
-    setCustomPrompt(preset.prompt)
+    if (customPrompt.trim()) {
+      setCustomPrompt(customPrompt.trim() + ' ' + preset.prompt)
+    } else {
+      setCustomPrompt(preset.prompt)
+    }
   }
 
   const handleSubmit = async () => {
@@ -240,9 +260,8 @@ export default function PhotoEditPage() {
       setIsWatermarked(false)
       window.scrollTo(0, document.body.scrollHeight)
     } catch (err: any) {
+      setProcessedImage(null)
       setError(err.message || 'Failed to process image. Please try again.')
-      // For demo, show a mock processed image
-      setProcessedImage(targetImage)
       setIsWatermarked(false)
       window.scrollTo(0, document.body.scrollHeight)
     } finally {
@@ -344,8 +363,13 @@ export default function PhotoEditPage() {
               
               {!targetImage ? (
                 <div
-                  className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors cursor-pointer"
+                  className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
+                    dragOver ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-blue-500'
+                  }`}
                   onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                  onDragLeave={(e) => { e.preventDefault(); setDragOver(false) }}
+                  onDrop={(e) => { e.preventDefault(); setDragOver(false); handleImageUpload(e as unknown as DragEvent, false) }}
                 >
                   <svg className="w-12 h-12 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -397,6 +421,21 @@ export default function PhotoEditPage() {
                 </div>
               )}
             </Card>
+
+            {/* Upload Progress */}
+            {uploading && (
+              <Card>
+                <div className="flex items-center gap-4 p-4">
+                  <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-gray-900">Uploading image...</p>
+                    <div className="w-full bg-gray-200 rounded-full h-2 mt-2">
+                      <div className="bg-blue-500 h-2 rounded-full w-full animate-pulse" />
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            )}
 
             {/* Upload History */}
             {uploadHistory.length > 0 && (
