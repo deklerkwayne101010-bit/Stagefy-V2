@@ -96,6 +96,7 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 | `src/app/api/poster/chat/route.ts` | AI chat/fix edits to layers (free) | ✅ Complete |
 | `src/components/poster/PosterGallery.tsx` | Posters gallery (preview/edit/delete) | ✅ Complete |
 | `src/components/poster/MiniPreview.tsx` | Compact poster preview | ✅ Complete |
+| `src/app/crm/posters/page.tsx` | Posters gallery page (URL-only, not in sidebar) | ✅ Complete |
 | `src/lib/` | Utilities & types | ✅ Complete |
 | `src/components/ui/` | UI components | ✅ Complete |
 | `src/components/layout/` | Layout components | ✅ Complete |
@@ -220,3 +221,4 @@ PAYFAST_ENVIRONMENT=sandbox # or 'live'
 | 2027-01-01 | Stage 1 AI Posters: poster_designs table + RLS, 1-credit poster_generation cost, /api/poster/generate (auth, ownership, real data + photos, Replicate claude-sonnet-5.6, JSON validate/retry, save, refund), and Poster button + dialog with preview on /crm/listings. Model configurable via REPLICATE_POSTER_MODEL. |
 | 2027-01-01 | Stage 2 Konva poster editor: /api/poster/save (free edits), PosterEditor (select/move/resize/rotate/delete, edit text/font/colour/align, replace image, add text/shape/logo, reorder, undo/redo, zoom, save, PNG/PDF via jsPDF), wired into generator; added konva/react-konva/jspdf. |
 | 2027-01-01 | Stage 3 AI posters: /api/poster/list (GET/DELETE) + /api/poster/chat (AI layer edits, free, preserves image URLs), PosterGallery (preview/open/delete) + "My Posters" button, PosterEditor chat panel + "Fix design" one-pass + inline double-click text editing; added MiniPreview. |
+| 2027-01-01 | Posters now a standalone page at /crm/posters (URL-only, not in sidebar); listings "My Posters" button links to it; removed the modal. |
