@@ -161,7 +161,7 @@ function layoutRecipe(size: { width: number; height: number }) {
   return 'Story: full-bleed photo with a strong bottom gradient scrim; headline and price near the bottom third, details and contact above them.'
 }
 
-function buildPrompt(data: any, imageUrls: string[], size: { width: number; height: number }, style?: string) {
+function buildPrompt(data: any, imageUrls: string[], size: { width: number; height: number }, style?: string, opts?: { palette?: string[]; fontFamily?: string; fontWeight?: string; layoutStyle?: string; includeIcons?: boolean }) {
   const price = data.price ? `R ${new Intl.NumberFormat('en-ZA').format(Number(data.price))}` : 'Price on request'
   const parts: string[] = []
   parts.push(`Create a single, original real-estate listing poster as a JSON layout.`)
@@ -186,18 +186,27 @@ function buildPrompt(data: any, imageUrls: string[], size: { width: number; heig
   parts.push(`- Keep text concise. Avoid long paragraphs. Price should be readable and prominent.`)
 
   if (style) parts.push(`Style/request from the user: ${style}`)
+  if (opts?.palette?.length) parts.push(`Use exactly this colour palette (in order): ${opts.palette.join(', ')}. Do not introduce other flat colours.`)
+  if (opts?.fontFamily) parts.push(`Use "${opts.fontFamily}" as the primary typeface${opts.fontWeight ? ` at weight ${opts.fontWeight}` : ''}. Add at most one complementary font.`)
+  if (opts?.layoutStyle) parts.push(`Layout style: ${opts.layoutStyle}. Follow the composition rules above for this layout style.`)
+  if (opts?.includeIcons) parts.push('Include simple decorative icons or illustrations to add polish.')
 
   parts.push(`LISTING DATA (use these real values exactly):`)
+  if (data.header) parts.push(`- Headline: ${data.header}`)
   parts.push(`- Address: ${data.address || 'Unknown address'}`)
-  if (data.city || data.state || data.zip_code) parts.push(`- Location: ${[data.city, data.state, data.zip_code].filter(Boolean).join(', ')}`)
+  if (data.location) parts.push(`- Location: ${data.location}`)
+  else if (data.city || data.state || data.zip_code) parts.push(`- Location: ${[data.city, data.state, data.zip_code].filter(Boolean).join(', ')}`)
   parts.push(`- Price: ${price}`)
   parts.push(`- Type: ${[data.property_type, data.listing_type].filter(Boolean).join(' / ') || 'Property'}`)
   if (data.bedrooms != null) parts.push(`- Bedrooms: ${data.bedrooms}`)
   if (data.bathrooms != null) parts.push(`- Bathrooms: ${data.bathrooms}`)
-  if (data.sqft != null) parts.push(`- Area: ${data.sqft} sqft`)
+  if (data.area != null) parts.push(`- Area: ${data.area}`)
+  else if (data.sqft != null) parts.push(`- Area: ${data.sqft} sqft`)
+  if (data.keyFeatures) parts.push(`- Key features: ${String(data.keyFeatures).slice(0, 600)}`)
   if (data.description) parts.push(`- Description: ${String(data.description).slice(0, 600)}`)
   if (data.notes) parts.push(`- Notes: ${String(data.notes).slice(0, 400)}`)
-  if (data.seller_name || data.seller_phone || data.seller_email) {
+  if (data.contact) parts.push(`- Contact: ${data.contact}`)
+  else if (data.seller_name || data.seller_phone || data.seller_email) {
     parts.push(`- Contact: ${[data.seller_name, data.seller_phone, data.seller_email].filter(Boolean).join(' · ')}`)
   }
   if (data.open_house_dates) parts.push(`- Open house: ${data.open_house_dates}`)
@@ -210,7 +219,7 @@ function buildPrompt(data: any, imageUrls: string[], size: { width: number; heig
   return parts.join('\n')
 }
 
-function buildGeneralPrompt({ heading, subtext, contact, style, size, imageUrls }: { heading?: string; subtext?: string; contact?: string; style?: string; size: { width: number; height: number }; imageUrls: string[] }) {
+function buildGeneralPrompt({ heading, subtext, contact, style, size, imageUrls, details, palette, fontFamily, fontWeight, layoutStyle, includeIcons }: { heading?: string; subtext?: string; contact?: string; style?: string; size: { width: number; height: number }; imageUrls: string[]; details?: any; palette?: string[]; fontFamily?: string; fontWeight?: string; layoutStyle?: string; includeIcons?: boolean }) {
   const parts: string[] = []
   parts.push('Create a single, original poster as a JSON layout.')
   parts.push(`Canvas: exactly ${size.width} x ${size.height} pixels.`)
@@ -222,11 +231,27 @@ function buildGeneralPrompt({ heading, subtext, contact, style, size, imageUrls 
   parts.push(`Layout recipe for this canvas: ${layoutRecipe(size)}`)
   parts.push('Design rules: clear hierarchy, safe margins of at least 64px on all sides, readable fonts (Inter, Montserrat, Poppins, Playfair Display, Oswald, Lato), high contrast, never stretch images, cohesive colours, concise text. Limit flat colours to at most 3. Minimum text 28px. Place a dark gradient behind text on photos. One large focal photo, one clear headline.')
   if (style) parts.push(`Additional style request: ${style}`)
+  if (palette?.length) parts.push(`Use exactly this colour palette (in order): ${palette.join(', ')}. Do not introduce other flat colours.`)
+  if (fontFamily) parts.push(`Use "${fontFamily}" as the primary typeface${fontWeight ? ` at weight ${fontWeight}` : ''}. Add at most one complementary font.`)
+  if (layoutStyle) parts.push(`Layout style: ${layoutStyle}. Follow the composition rules above for this layout style.`)
+  if (includeIcons) parts.push('Include simple decorative icons or illustrations to add polish.')
+  const contentHeader = details?.header || heading
+  const contentSubtext = details?.subtext || subtext
+  const contentContact = details?.contact || contact
   parts.push('CONTENT (use these values; omit anything empty, never invent facts):')
-  if (heading) parts.push(`- Heading: ${heading}`)
-  if (subtext) parts.push(`- Subtext: ${subtext}`)
-  if (contact) parts.push(`- Contact: ${contact}`)
-  if (!heading && !subtext && !contact) parts.push('(no text provided — design a visually striking poster for the chosen theme)')
+  if (contentHeader) parts.push(`- Heading: ${contentHeader}`)
+  if (contentSubtext) parts.push(`- Subtext: ${contentSubtext}`)
+  if (details?.keyFeatures) parts.push(`- Key features: ${String(details.keyFeatures).slice(0, 600)}`)
+  if (details?.area) parts.push(`- Area: ${details.area}`)
+  if (details?.propertyType) parts.push(`- Property type: ${details.propertyType}`)
+  if (details?.bedrooms) parts.push(`- Bedrooms: ${details.bedrooms}`)
+  if (details?.bathrooms) parts.push(`- Bathrooms: ${details.bathrooms}`)
+  if (contentContact) parts.push(`- Contact: ${contentContact}`)
+  if (details?.agent) {
+    const a = details.agent
+    if (a?.name || a?.email || a?.phone) parts.push(`- Agent: ${[a.name, a.phone, a.email].filter(Boolean).join(' · ')}`)
+  }
+  if (!contentHeader && !contentSubtext && !contentContact) parts.push('(no text provided — design a visually striking poster for the chosen theme)')
   parts.push('AVAILABLE IMAGES (use these exact URLs if needed):')
   imageUrls.forEach((url, i) => parts.push(`[IMAGE ${i}] ${url}`))
   if (imageUrls.length === 0) parts.push('(none)')
@@ -345,7 +370,23 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     if (!body) return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
 
-    const { listingId, size, logoUrl, style, heading, subtext, contact } = body
+    const {
+      listingId,
+      size,
+      logoUrl,
+      style,
+      heading,
+      subtext,
+      contact,
+      details,
+      palette,
+      fontFamily,
+      fontWeight,
+      layoutStyle,
+      includeIcons,
+      photoUrls: requestedPhotoUrls,
+      photoCount,
+    } = body
 
     const user = await getUserFromAuthHeader(request)
     if (!user?.id) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
@@ -379,8 +420,14 @@ export async function POST(request: Request) {
         .eq('user_id', userId)
         .eq('type', 'image')
         .order('created_at', { ascending: true })
-        .limit(8)
-      photoUrls.push(...(photos || []).map((p: any) => p.url).filter((u: string) => typeof u === 'string' && u))
+        .limit(20)
+      const available = (photos || []).map((p: any) => p.url).filter((u: string) => typeof u === 'string' && u)
+      const requested = Array.isArray(requestedPhotoUrls) ? requestedPhotoUrls.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0) : []
+      const selected = requested.length ? requested.filter((u) => available.includes(u)) : available
+      const limit = Math.min(8, Math.max(1, Number(photoCount) || selected.length || 1))
+      photoUrls.push(...selected.slice(0, limit))
+    } else if (Array.isArray(requestedPhotoUrls)) {
+      photoUrls.push(...requestedPhotoUrls.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0).slice(0, 8))
     }
 
     const imageUrls: string[] = logoUrl ? [logoUrl, ...photoUrls] : photoUrls
@@ -406,9 +453,36 @@ export async function POST(request: Request) {
 
     try {
       const combinedStyle = style
+      const detail = details && typeof details === 'object' ? details : {}
+      const data: any = listing ? { ...listing, ...detail } : {
+        header: detail.header || heading,
+        subtext: detail.subtext || subtext,
+        contact: detail.contact || contact,
+        keyFeatures: detail.keyFeatures,
+        area: detail.squareMeters,
+        propertyType: detail.propertyType,
+        bedrooms: detail.bedrooms,
+        bathrooms: detail.bathrooms,
+        agent: detail.agent,
+      }
+      if (listing) {
+        if (detail.header) data.header = detail.header
+        if (detail.price) data.price = detail.price
+        if (detail.location) data.location = detail.location
+        if (detail.propertyType) {
+          data.property_type = detail.propertyType
+          data.listing_type = detail.propertyType
+        }
+        if (detail.bedrooms) data.bedrooms = detail.bedrooms
+        if (detail.bathrooms) data.bathrooms = detail.bathrooms
+        if (detail.squareMeters) data.area = detail.squareMeters
+        if (detail.keyFeatures) data.keyFeatures = detail.keyFeatures
+        if (detail.contact) data.contact = detail.contact
+      }
+      const opts = { palette, fontFamily, fontWeight, layoutStyle, includeIcons }
       const prompt = listing
-        ? buildPrompt(listing, imageUrls, sizeSpec, combinedStyle)
-        : buildGeneralPrompt({ heading, subtext, contact, style: combinedStyle, size: sizeSpec, imageUrls })
+        ? buildPrompt(data, imageUrls, sizeSpec, combinedStyle, opts)
+        : buildGeneralPrompt({ heading, subtext, contact, style: combinedStyle, size: sizeSpec, imageUrls, details: detail, palette, fontFamily, fontWeight, layoutStyle, includeIcons })
 
       let raw = await callModel(prompt, imageUrls)
       let design = sanitizeDesign(parseLooseJson(raw), validImageUrls, logoUrl)
