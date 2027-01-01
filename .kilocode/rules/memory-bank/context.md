@@ -38,9 +38,9 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 ### AI Posters (Stage 1)
 - [x] `poster_designs` table + RLS (migration `009_poster_designs.sql` + `supabase-setup.sql`)
 - [x] `poster_generation: 1` credit cost
-- [x] `/api/poster/generate` — JWT auth, ownership check, real listing data + photos (via `media_items`), Replicate Claude Sonnet 5.6, JSON validate + 1 retry, save design, refund on failure
+- [x] `/api/poster/generate` — JWT auth, ownership check, real listing data + photos (via `media_items`), Replicate OpenAI GPT-5.6-luna, JSON validate + 1 retry, save design, refund on failure
 - [x] "Poster" button + dialog on `/crm/listings` (size 1080x1350/1080x1080/1080x1920, optional logo upload, optional style, preview, try-another)
-- [x] Model configurable via `REPLICATE_POSTER_MODEL` (default `anthropic/claude-sonnet-5.6`)
+- [x] Model configurable via `REPLICATE_POSTER_MODEL` (default `openai/gpt-5.6-luna`)
 
 ### AI Posters (Stage 2)
 - [x] `/api/poster/save` — update layers/width/height/size, ownership-checked, free (no extra credit)
@@ -224,7 +224,7 @@ PAYFAST_ENVIRONMENT=sandbox # or 'live'
 | 2026-02-05 | **Synced all commits to GitHub repository** |
 | 2026-08-15 | Added admin user usage history tab with chronological activity feed, agent name mapping, and time range filters (24h/7d/30d/all/custom) |
 | 2026-08-15 | Built Video Make Studio: batch image-to-video wizard with 7 steps (format, images, calling card, generate, review, transition, finish), sequential Replicate processing, FFmpeg WASM stitching, credit reservation/refund, retry logic, and media library save |
-| 2027-01-01 | Stage 1 AI Posters: poster_designs table + RLS, 1-credit poster_generation cost, /api/poster/generate (auth, ownership, real data + photos, Replicate claude-sonnet-5.6, JSON validate/retry, save, refund), and Poster button + dialog with preview on /crm/listings. Model configurable via REPLICATE_POSTER_MODEL. |
+| 2027-01-01 | Stage 1 AI Posters: poster_designs table + RLS, 1-credit poster_generation cost, /api/poster/generate (auth, ownership, real data + photos, Replicate gpt-5.6-luna, JSON validate/retry, save, refund), and Poster button + dialog with preview on /crm/listings. Model configurable via REPLICATE_POSTER_MODEL. |
 | 2027-01-01 | Stage 2 Konva poster editor: /api/poster/save (free edits), PosterEditor (select/move/resize/rotate/delete, edit text/font/colour/align, replace image, add text/shape/logo, reorder, undo/redo, zoom, save, PNG/PDF via jsPDF), wired into generator; added konva/react-konva/jspdf. |
 | 2027-01-01 | Stage 3 AI posters: /api/poster/list (GET/DELETE) + /api/poster/chat (AI layer edits, free, preserves image URLs), PosterGallery (preview/open/delete) + "My Posters" button, PosterEditor chat panel + "Fix design" one-pass + inline double-click text editing; added MiniPreview. |
 | 2027-01-01 | Posters now a standalone page at /crm/posters (URL-only, not in sidebar); listings "My Posters" button links to it; removed the modal. |

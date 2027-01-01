@@ -15,8 +15,8 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
 // Model + provider are configurable so they can be changed without redeploying code.
-// Default follows the requested model (Claude Sonnet 5.6 on Replicate).
-const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'anthropic/claude-sonnet-5.6'
+// Default follows the requested model (OpenAI GPT-5.6-luna on Replicate).
+const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'openai/gpt-5.6-luna'
 const CREDIT_COST = 1
 
 const SIZES: Record<string, { width: number; height: number }> = {
@@ -205,13 +205,19 @@ const CORRECTION = (previous: string) =>
   `Previous output was:\n${previous.slice(0, 4000)}`
 
 async function callModel(prompt: string, imageUrls: string[]) {
+  const isOpenAI = REPLICATE_MODEL.startsWith('openai/')
+  const input: Record<string, any> = { prompt }
+  if (imageUrls && imageUrls.length > 0) {
+    if (isOpenAI) input.image_input = imageUrls
+    else input.images = imageUrls
+  }
   const response = await fetch(`https://api.replicate.com/v1/models/${REPLICATE_MODEL}/predictions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.REPLICATE_API_TOKEN}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ input: { prompt, images: imageUrls } }),
+    body: JSON.stringify({ input }),
     signal: AbortSignal.timeout(120000),
   })
 
