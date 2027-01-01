@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
 import { StyleSelector } from '@/components/templates/StyleSelector'
+import { POSTER_TEMPLATES, POSTER_TEMPLATE_CATEGORIES, getTemplate, type PosterTemplate, type PosterTemplateCategory } from '@/lib/poster/templates'
 import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
 import { Textarea, Select, Input } from '@/components/ui/Input'
@@ -179,7 +180,7 @@ const EMPTY_DETAILS: Details = {
   contact: '',
 }
 
-type Step = 'photos' | 'agent' | 'style' | 'details' | 'review'
+type Step = 'template' | 'photos' | 'agent' | 'style' | 'details' | 'review'
 
 export default function PosterGenerator({
   listingId,
@@ -193,7 +194,9 @@ export default function PosterGenerator({
   onCreated?: (design: any) => void
 }) {
   const { user } = useAuth()
-  const [step, setStep] = useState<Step>('photos')
+  const [step, setStep] = useState<Step>('template')
+  const [templateId, setTemplateId] = useState('custom')
+  const [category, setCategory] = useState<PosterTemplateCategory>('holiday')
   const [size, setSize] = useState<string>('1080x1350')
   const [listing, setListing] = useState<any>(null)
   const [availablePhotos, setAvailablePhotos] = useState<string[]>([])
@@ -259,6 +262,11 @@ export default function PosterGenerator({
 
   const updateDetail = <K extends keyof Details>(key: K, value: string) => setDetails((prev) => ({ ...prev, [key]: value }))
 
+  const selectTemplate = (t: PosterTemplate) => {
+    setTemplateId(t.id)
+    if (t.defaultSize) setSize(t.defaultSize)
+  }
+
   const togglePhoto = (url: string) => {
     setSelectedPhotos((prev) => {
       if (prev.includes(url)) return prev.filter((u) => u !== url)
@@ -300,6 +308,7 @@ export default function PosterGenerator({
         headers: await getAuthHeaders(),
         body: JSON.stringify({
           listingId: listingId || undefined,
+          templateId,
           size,
           logoUrl,
           photoUrls: selectedPhotos,
@@ -327,6 +336,7 @@ export default function PosterGenerator({
   }
 
   const steps: { key: Step; label: string }[] = [
+    { key: 'template', label: 'Template' },
     { key: 'photos', label: 'Photos' },
     { key: 'agent', label: 'Agent' },
     { key: 'style', label: 'Style' },
@@ -336,7 +346,9 @@ export default function PosterGenerator({
   const stepIndex = steps.findIndex((s) => s.key === step)
 
   const canContinue =
-    step === 'photos'
+    step === 'template'
+      ? true
+      : step === 'photos'
       ? listingId
         ? selectedPhotos.length > 0 || availablePhotos.length === 0
         : true
@@ -424,6 +436,37 @@ export default function PosterGenerator({
                   </React.Fragment>
                 ))}
               </div>
+
+              {step === 'template' && (
+                <div className="space-y-4">
+                  <div className="flex gap-2 flex-wrap">
+                    {POSTER_TEMPLATE_CATEGORIES.map((c) => (
+                      <button
+                        key={c.value}
+                        onClick={() => setCategory(c.value)}
+                        className={`px-4 py-2 rounded-full text-sm font-medium ${category === c.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {POSTER_TEMPLATES.filter((t) => t.category === category).map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => selectTemplate(t)}
+                        className={`p-4 rounded-xl border-2 text-left ${templateId === t.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
+                      >
+                        <p className="font-semibold text-gray-900">{t.name}</p>
+                        <p className="text-xs text-gray-500 mt-1">{t.description}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Templates set the theme and mood; the AI designs the layout from scratch using your photos and details.
+                  </p>
+                </div>
+              )}
 
               {step === 'photos' && (
                 <div className="space-y-4">

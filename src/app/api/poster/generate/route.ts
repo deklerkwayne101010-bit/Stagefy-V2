@@ -8,6 +8,7 @@ import {
   canPerformAction,
 } from '@/lib/credits'
 import { getAdminClient } from '@/lib/supabase'
+import { getTemplate } from '@/lib/poster/templates'
 import type { PosterLayer, PosterDesign } from '@/lib/poster/types'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -375,6 +376,7 @@ export async function POST(request: Request) {
       size,
       logoUrl,
       style,
+      templateId,
       heading,
       subtext,
       contact,
@@ -452,7 +454,8 @@ export async function POST(request: Request) {
     }
 
     try {
-      const combinedStyle = style
+      const template = templateId ? getTemplate(String(templateId)) : undefined
+      const combinedStyle = [template?.style, style].filter(Boolean).join('. ')
       const detail = details && typeof details === 'object' ? details : {}
       const data: any = listing ? { ...listing, ...detail } : {
         header: detail.header || heading,
