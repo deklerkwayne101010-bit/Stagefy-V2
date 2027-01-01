@@ -35,6 +35,13 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 - [x] Download and save to media library
 - [x] Retry failed clips individually
 
+### AI Posters (Stage 1)
+- [x] `poster_designs` table + RLS (migration `009_poster_designs.sql` + `supabase-setup.sql`)
+- [x] `poster_generation: 1` credit cost
+- [x] `/api/poster/generate` — JWT auth, ownership check, real listing data + photos (via `media_items`), Replicate Claude Sonnet 5.6, JSON validate + 1 retry, save design, refund on failure
+- [x] "Poster" button + dialog on `/crm/listings` (size 1080x1350/1080x1080/1080x1920, optional logo upload, optional style, preview, try-another)
+- [x] Model configurable via `REPLICATE_POSTER_MODEL` (default `anthropic/claude-sonnet-5.6`)
+
 ### Technical Foundation
 - [x] Supabase client configuration
 - [x] Database types and interfaces
@@ -66,6 +73,10 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 | `src/app/video-make-studio/` | Video Make Studio wizard | ✅ Complete |
 | `src/app/api/ai/video-make-studio/` | Video Make Studio API routes | ✅ Complete |
 | `src/lib/video-make-studio/` | Replicate helper | ✅ Complete |
+| `src/app/api/poster/generate/route.ts` | AI poster generation API | ✅ Complete |
+| `src/components/poster/PosterGenerator.tsx` | Poster dialog + layer preview | ✅ Complete |
+| `src/lib/poster/types.ts` | Poster design/layer types + size options | ✅ Complete |
+| `supabase/migrations/009_poster_designs.sql` | poster_designs table + RLS | ✅ Complete |
 | `src/lib/` | Utilities & types | ✅ Complete |
 | `src/components/ui/` | UI components | ✅ Complete |
 | `src/components/layout/` | Layout components | ✅ Complete |
@@ -187,3 +198,4 @@ PAYFAST_ENVIRONMENT=sandbox # or 'live'
 | 2026-02-05 | **Synced all commits to GitHub repository** |
 | 2026-08-15 | Added admin user usage history tab with chronological activity feed, agent name mapping, and time range filters (24h/7d/30d/all/custom) |
 | 2026-08-15 | Built Video Make Studio: batch image-to-video wizard with 7 steps (format, images, calling card, generate, review, transition, finish), sequential Replicate processing, FFmpeg WASM stitching, credit reservation/refund, retry logic, and media library save |
+| 2027-01-01 | Stage 1 AI Posters: poster_designs table + RLS, 1-credit poster_generation cost, /api/poster/generate (auth, ownership, real data + photos, Replicate claude-sonnet-5.6, JSON validate/retry, save, refund), and Poster button + dialog with preview on /crm/listings. Model configurable via REPLICATE_POSTER_MODEL. |

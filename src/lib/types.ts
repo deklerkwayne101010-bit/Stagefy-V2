@@ -262,6 +262,7 @@ export const CREDIT_COSTS = {
   image_to_video_10sec: 17,
   image_to_video_15sec: 25,
   template_generation: 5,
+  poster_generation: 1,
   description_generation: 1,
   prompt_generation: 3,
   content_plan_generation: 1,

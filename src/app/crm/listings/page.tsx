@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Textarea, Select } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { useAuth } from '@/lib/auth-context'
+import PosterGenerator from '@/components/poster/PosterGenerator'
 
 // Helper to get auth headers for API calls
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -49,6 +50,7 @@ export default function ListingsPage() {
   const [showModal, setShowModal] = useState(false)
   const [editingListing, setEditingListing] = useState<Listing | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [posterFor, setPosterFor] = useState<Listing | null>(null)
 
   // Form state
   const [formData, setFormData] = useState({
@@ -291,6 +293,7 @@ export default function ListingsPage() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          <Button size="sm" onClick={() => setPosterFor(listing)}>Poster</Button>
                           <Button size="sm" variant="ghost" onClick={() => handleDelete(listing.id)}>Delete</Button>
                           <Button size="sm" variant="outline" onClick={() => handleEdit(listing)}>Edit</Button>
                         </div>
@@ -411,6 +414,14 @@ export default function ListingsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {posterFor && (
+        <PosterGenerator
+          listingId={posterFor.id}
+          listingTitle={posterFor.address}
+          onClose={() => setPosterFor(null)}
+        />
       )}
     </div>
   )
