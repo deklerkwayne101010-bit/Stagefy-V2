@@ -93,7 +93,10 @@ export default function MiniPreview({
                   fontSize: l.fontSize,
                   fontWeight: l.fontWeight as any,
                   color: l.color,
-                  lineHeight: 1.1,
+                  letterSpacing: (l as any).letterSpacing,
+                  lineHeight: (l as any).lineHeight ?? 1.1,
+                  background: (l as any).gradient ?? 'transparent',
+                  borderRadius: (l as any).borderRadius ?? 0,
                   textAlign: l.align ?? 'left',
                   overflow: 'hidden',
                   whiteSpace: 'pre-wrap',
@@ -105,10 +108,10 @@ export default function MiniPreview({
           }
           if (l.type === 'image') {
             const img = images[l.url]
-            return img ? <img key={i} src={l.url} alt="" style={{ ...base, objectFit: 'cover' }} /> : <div key={i} style={{ ...base, background: '#e5e7eb' }} />
+            return img ? <img key={i} src={l.url} alt="" style={{ ...base, objectFit: l.objectFit ?? 'cover' }} /> : <div key={i} style={{ ...base, background: '#e5e7eb' }} />
           }
-          if (l.type === 'rectangle') return <div key={i} style={{ ...base, background: l.color }} />
-          if (l.type === 'circle') return <div key={i} style={{ ...base, background: l.color, borderRadius: '50%' }} />
+          if (l.type === 'rectangle') return <div key={i} style={{ ...base, background: l.gradient ?? l.color, borderRadius: l.borderRadius ?? 0 }} />
+          if (l.type === 'circle') return <div key={i} style={{ ...base, background: l.gradient ?? l.color, borderRadius: l.borderRadius ?? '50%' }} />
           if (l.type === 'line') {
             const sw = l.strokeWidth ?? 4
             return <div key={i} style={{ ...base, left: l.x, top: l.y + l.h / 2 - sw / 2, width: l.w, height: sw, background: l.stroke ?? l.color, borderRadius: sw / 2 }} />

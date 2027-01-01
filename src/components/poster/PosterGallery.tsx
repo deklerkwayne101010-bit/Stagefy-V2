@@ -113,7 +113,7 @@ export default function PosterGallery({ onClose }: { onClose: () => void }) {
             <p className="text-red-600">{error}</p>
           ) : designs.length === 0 ? (
             <div className="text-center py-10">
-              <p className="text-gray-500">No posters yet. Create one from a listing.</p>
+              <p className="text-gray-500">No posters yet. Create one from a listing or make a general poster.</p>
               <Button className="mt-4" onClick={onClose}>
                 Back
               </Button>

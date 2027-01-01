@@ -8,7 +8,6 @@ import {
   canPerformAction,
 } from '@/lib/credits'
 import { getAdminClient } from '@/lib/supabase'
-import { getTemplate, type PosterTemplate } from '@/lib/poster/templates'
 import type { PosterLayer, PosterDesign } from '@/lib/poster/types'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -17,7 +16,7 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 // Model + provider are configurable so they can be changed without redeploying code.
 // Default follows the requested model (OpenAI GPT-5.6-luna on Replicate).
 const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'openai/gpt-5.6-luna'
-const CREDIT_COST = 1
+const CREDIT_COST = 5
 
 const SIZES: Record<string, { width: number; height: number }> = {
   '1080x1350': { width: 1080, height: 1350 },
@@ -60,7 +59,7 @@ function parseLooseJson(raw: string): any | null {
 
 const VALID_IMAGE_TYPES = new Set(['image'])
 
-function sanitizeDesign(raw: any, validImageUrls: Set<string>): PosterDesign | null {
+function sanitizeDesign(raw: any, validImageUrls: Set<string>, logoUrl?: string | null): PosterDesign | null {
   if (!raw || typeof raw !== 'object') return null
   const width = Math.round(num(raw.width))
   const height = Math.round(num(raw.height))
@@ -83,24 +82,29 @@ function sanitizeDesign(raw: any, validImageUrls: Set<string>): PosterDesign | n
       base.w = num(l.w)
       base.h = num(l.h)
       base.fontSize = Math.max(1, num(l.fontSize, 32))
-      base.fontFamily = typeof l.fontFamily === 'string' ? l.fontFamily : 'Inter, sans-serif'
-      base.fontWeight = l.fontWeight ?? 'normal'
-      base.color = typeof l.color === 'string' ? l.color : '#111111'
-      base.align = l.align ?? 'left'
-      base.valign = l.valign ?? 'top'
-    } else if (l.type === 'image') {
-      if (!VALID_IMAGE_TYPES.has(l.type)) continue
-      if (typeof l.url !== 'string' || !validImageUrls.has(l.url)) continue
-      base.type = 'image'
-      base.url = l.url
-      base.w = num(l.w)
-      base.h = num(l.h)
-    } else if (l.type === 'rectangle' || l.type === 'circle' || l.type === 'line') {
-      base.type = l.type
-      base.w = num(l.w)
-      base.h = num(l.h)
-      base.color = typeof l.color === 'string' ? l.color : '#000000'
-      if (l.type === 'line') {
+       base.fontFamily = typeof l.fontFamily === 'string' ? l.fontFamily : 'Inter, sans-serif'
+       base.fontWeight = l.fontWeight ?? 'normal'
+       base.color = typeof l.color === 'string' ? l.color : '#111111'
+       base.align = l.align ?? 'left'
+       base.valign = l.valign ?? 'top'
+       if (typeof l.letterSpacing === 'number') base.letterSpacing = l.letterSpacing
+       if (typeof l.lineHeight === 'number') base.lineHeight = l.lineHeight
+     } else if (l.type === 'image') {
+       if (!VALID_IMAGE_TYPES.has(l.type)) continue
+       if (typeof l.url !== 'string' || !validImageUrls.has(l.url)) continue
+       base.type = 'image'
+       base.url = l.url
+       base.w = num(l.w)
+       base.h = num(l.h)
+       base.objectFit = l.url === logoUrl ? 'contain' : (l.objectFit ?? 'cover')
+     } else if (l.type === 'rectangle' || l.type === 'circle' || l.type === 'line') {
+       base.type = l.type
+       base.w = num(l.w)
+       base.h = num(l.h)
+       base.color = typeof l.color === 'string' ? l.color : '#000000'
+       if (typeof l.borderRadius === 'number') base.borderRadius = l.borderRadius
+       if (typeof l.gradient === 'string') base.gradient = l.gradient
+       if (l.type === 'line') {
         base.stroke = typeof l.stroke === 'string' ? l.stroke : base.color
         base.strokeWidth = num(l.strokeWidth, 4)
       }
@@ -135,17 +139,19 @@ function buildPrompt(data: any, imageUrls: string[], size: { width: number; heig
   parts.push(`Schema: { "width": <number>, "height": <number>, "background": "<hex color>", "layers": [ ... ] }`)
   parts.push(`Each layer needs "type" and numeric "x","y" (pixels from top-left).`)
   parts.push(`Layer types and required fields:`)
-  parts.push(`- {"type":"text","text":"...","x":..,"y":..,"w":..,"h":..,"fontSize":..,"fontFamily":"...","fontWeight":"bold|normal","color":"#hex","align":"left|center|right","valign":"top|middle|bottom","opacity":0..1}`)
-  parts.push(`- {"type":"image","url":"<must exactly match one of the provided image URLs>","x":..,"y":..,"w":..,"h":..,"opacity":0..1}`)
-  parts.push(`- {"type":"rectangle"|"circle","x":..,"y":..,"w":..,"h":..,"color":"#hex","opacity":0..1}`)
+    parts.push(`- {"type":"text","text":"...","x":..,"y":..,"w":..,"h":..,"fontSize":..,"fontFamily":"...","fontWeight":"bold|normal","color":"#hex","align":"left|center|right","valign":"top|middle|bottom","opacity":0..1,"letterSpacing":..,"lineHeight":..}`)
+    parts.push(`- {"type":"image","url":"<must exactly match one of the provided image URLs>","x":..,"y":..,"w":..,"h":..,"opacity":0..1,"objectFit":"cover|contain"}`)
+    parts.push(`- {"type":"rectangle"|"circle","x":..,"y":..,"w":..,"h":..,"color":"#hex","opacity":0..1,"borderRadius":..,"gradient":"linear-gradient(...)"}`)
   parts.push(`- {"type":"line","x":..,"y":..,"w":..,"h":..,"stroke":"#hex","strokeWidth":..,"opacity":0..1}`)
   parts.push(`- {"type":"svg","svg":"<raw svg markup>","x":..,"y":..,"w":..,"h":..,"color":"#hex","opacity":0..1}`)
   parts.push(`Design rules:`)
   parts.push(`- Use a clear visual hierarchy: the most important info (price and/or address) largest and most prominent, then key features, then logo/contact small.` +
     ` Place the logo in a corner (e.g. top or bottom) at a modest size.`)
-  parts.push(`- Keep safe margins of at least ${Math.round(size.width * 0.05)}px on all sides. Do not place important text near edges.`)
-  parts.push(`- Use high contrast text against backgrounds. Limit to at most 2 font families from this approved list: Inter, Montserrat, Poppins, Playfair Display, Oswald, Lato.`)
-  parts.push(`- Use a cohesive color palette. Never stretch or distort images: set image w/h so the photo keeps its aspect ratio (fit within the box).`)
+    parts.push(`- Keep safe margins of at least 64px on all sides. Do not place important text near edges.`)
+    parts.push(`- Use high contrast text against backgrounds. Limit to at most 2 font families from this approved list: Inter, Montserrat, Poppins, Playfair Display, Oswald, Lato. Limit to at most 3 colours total.`)
+    parts.push(`- Minimum text size 28px at 1080px canvas width. No text below 28px.`)
+    parts.push(`- Place a dark gradient behind any text overlaid on a photo.`)
+    parts.push(`- Use one large focal photo covering most of the canvas, and one clear headline. Never stretch or distort images: set image w/h so the photo keeps its aspect ratio (fit within the box).`)
   parts.push(`- Do not invent facts. Use ONLY the real listing data and image URLs provided below. If data is missing, omit it (do not guess).`)
   parts.push(`- Keep text concise. Avoid long paragraphs. Price should be readable and prominent.`)
 
@@ -174,16 +180,15 @@ function buildPrompt(data: any, imageUrls: string[], size: { width: number; heig
   return parts.join('\n')
 }
 
-function buildGeneralPrompt({ template, heading, subtext, contact, style, size, imageUrls }: { template?: PosterTemplate; heading?: string; subtext?: string; contact?: string; style?: string; size: { width: number; height: number }; imageUrls: string[] }) {
+function buildGeneralPrompt({ heading, subtext, contact, style, size, imageUrls }: { heading?: string; subtext?: string; contact?: string; style?: string; size: { width: number; height: number }; imageUrls: string[] }) {
   const parts: string[] = []
   parts.push('Create a single, original poster as a JSON layout.')
   parts.push(`Canvas: exactly ${size.width} x ${size.height} pixels.`)
   parts.push('Return ONLY a JSON object. No markdown, no code fences, no comments.')
   parts.push('Schema: { "width": <number>, "height": <number>, "background": "<hex color>", "layers": [ ... ] }')
   parts.push('Each layer needs "type" and numeric "x","y" (pixels from top-left).')
-  parts.push('Layer types: text (text,w,h,fontSize,fontFamily,fontWeight,color,align,valign,opacity), image (url,w,h,opacity), rectangle/circle (w,h,color,opacity), line (w,h,stroke,strokeWidth,opacity), svg (svg,w,h,color,opacity).')
-  parts.push('Design rules: clear hierarchy, safe margins of at least 5% on all sides, readable fonts (Inter, Montserrat, Poppins, Playfair Display, Oswald, Lato), high contrast, never stretch images, cohesive colours, concise text.')
-  if (template) parts.push(`Template theme: ${template.name} — ${template.style}`)
+  parts.push('Layer types: text (text,w,h,fontSize,fontFamily,fontWeight,color,align,valign,opacity,letterSpacing,lineHeight,borderRadius,gradient), image (url,w,h,opacity,objectFit), rectangle/circle (w,h,color,opacity,borderRadius,gradient), line (w,h,stroke,strokeWidth,opacity), svg (svg,w,h,color,opacity).')
+  parts.push('Design rules: clear hierarchy, safe margins of at least 64px on all sides, readable fonts (Inter, Montserrat, Poppins, Playfair Display, Oswald, Lato), high contrast, never stretch images, cohesive colours, concise text. Limit to at most 2 fonts and 3 colours. Minimum text 28px. Place a dark gradient behind text on photos. One large focal photo, one clear headline.')
   if (style) parts.push(`Additional style request: ${style}`)
   parts.push('CONTENT (use these values; omit anything empty, never invent facts):')
   if (heading) parts.push(`- Heading: ${heading}`)
@@ -265,9 +270,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     if (!body) return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
 
-    const { listingId, size, logoUrl, style, template, heading, subtext, contact } = body
-    // listingId is optional (general posters have none)
-    const templateObj = template ? getTemplate(String(template)) : undefined
+    const { listingId, size, logoUrl, style, heading, subtext, contact } = body
 
     const user = await getUserFromAuthHeader(request)
     if (!user?.id) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
@@ -308,7 +311,7 @@ export async function POST(request: Request) {
     const imageUrls: string[] = logoUrl ? [logoUrl, ...photoUrls] : photoUrls
     const validImageUrls: Set<string> = new Set(imageUrls)
 
-    const sizeKey = SIZES[size] ? size : (templateObj?.defaultSize || '1080x1350')
+    const sizeKey = SIZES[size] ? size : '1080x1350'
     const sizeSpec = SIZES[sizeKey]
 
     // Check credits and reserve (1 credit) before calling the model.
@@ -327,17 +330,17 @@ export async function POST(request: Request) {
     }
 
     try {
-      const combinedStyle = [templateObj?.style, style].filter(Boolean).join('. ')
+      const combinedStyle = style
       const prompt = listing
         ? buildPrompt(listing, imageUrls, sizeSpec, combinedStyle)
-        : buildGeneralPrompt({ template: templateObj, heading, subtext, contact, style: combinedStyle, size: sizeSpec, imageUrls })
+        : buildGeneralPrompt({ heading, subtext, contact, style: combinedStyle, size: sizeSpec, imageUrls })
 
       let raw = await callModel(prompt, imageUrls)
-      let design = sanitizeDesign(parseLooseJson(raw), validImageUrls)
+       let design = sanitizeDesign(parseLooseJson(raw), validImageUrls, logoUrl)
 
       if (!design) {
         raw = await callModel(CORRECTION(raw), imageUrls)
-        design = sanitizeDesign(parseLooseJson(raw), validImageUrls)
+        design = sanitizeDesign(parseLooseJson(raw), validImageUrls, logoUrl)
       }
 
       if (!design) {

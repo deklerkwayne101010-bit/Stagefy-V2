@@ -8,36 +8,44 @@ export type PosterLayer =
       w: number
       h: number
       fontSize: number
-      fontFamily: string
-      fontWeight?: string
-      color: string
-      align?: 'left' | 'center' | 'right'
-      valign?: 'top' | 'middle' | 'bottom'
-      opacity?: number
-      rotation?: number
-    }
-  | {
-      type: 'image'
-      url: string
-      x: number
-      y: number
-      w: number
-      h: number
-      opacity?: number
-      rotation?: number
-    }
-  | {
-      type: 'rectangle' | 'circle' | 'line'
-      x: number
-      y: number
-      w: number
-      h: number
-      color: string
-      stroke?: string
-      strokeWidth?: number
-      opacity?: number
-      rotation?: number
-    }
+       fontFamily: string
+       fontWeight?: string
+       color: string
+       align?: 'left' | 'center' | 'right'
+       valign?: 'top' | 'middle' | 'bottom'
+       letterSpacing?: number
+       lineHeight?: number
+       borderRadius?: number
+       gradient?: string
+       objectFit?: 'cover' | 'contain' | 'fill'
+       opacity?: number
+       rotation?: number
+     }
+   | {
+       type: 'image'
+       url: string
+       x: number
+       y: number
+       w: number
+       h: number
+       objectFit?: 'cover' | 'contain' | 'fill'
+       opacity?: number
+       rotation?: number
+     }
+   | {
+       type: 'rectangle' | 'circle' | 'line'
+       x: number
+       y: number
+       w: number
+       h: number
+       color: string
+       stroke?: string
+       strokeWidth?: number
+       borderRadius?: number
+       gradient?: string
+       opacity?: number
+       rotation?: number
+     }
   | {
       type: 'svg'
       svg: string

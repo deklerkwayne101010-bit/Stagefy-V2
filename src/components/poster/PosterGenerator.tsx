@@ -5,7 +5,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
-import { POSTER_TEMPLATES } from '@/lib/poster/templates'
 import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
 import { Textarea, Select, Input } from '@/components/ui/Input'
@@ -61,7 +60,7 @@ function LayerView({ layer }: { layer: PosterLayer }) {
           fontSize: layer.fontSize,
           fontWeight: layer.fontWeight ?? 'normal',
           color: layer.color,
-          lineHeight: 1.1,
+           lineHeight: (layer as any).lineHeight ?? 1.1,
           textAlign: align,
           overflow: 'hidden',
           whiteSpace: 'pre-wrap',
@@ -73,7 +72,7 @@ function LayerView({ layer }: { layer: PosterLayer }) {
   }
 
   if (layer.type === 'image') {
-    return <img src={layer.url} alt="" style={{ ...base, objectFit: 'cover' }} />
+    return <img src={layer.url} alt="" style={{ ...base, objectFit: (layer as any).objectFit ?? 'cover' }} />
   }
 
   if (layer.type === 'rectangle') {
@@ -151,15 +150,23 @@ export default function PosterGenerator({
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [style, setStyle] = useState('')
-  const [template, setTemplate] = useState<string>(listingId ? 'just_listed' : 'modern_minimal')
   const [heading, setHeading] = useState('')
   const [subtext, setSubtext] = useState('')
   const [contact, setContact] = useState('')
-
+  const [listings, setListings] = useState<any[]>([])
+  const [selectedListingId, setSelectedListingId] = useState<string>(listingId || '')
   useEffect(() => {
-    const t = POSTER_TEMPLATES.find((x) => x.id === template)
-    if (t) setSize(t.defaultSize)
-  }, [template])
+    if (listingId) return
+    ;(async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const res = await fetch('/api/crm/listings', { headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {} })
+        const d = await res.json().catch(() => ({}))
+        if (Array.isArray(d?.listings)) setListings(d.listings)
+        else if (Array.isArray(d)) setListings(d)
+      } catch {}
+    })()
+  }, [listingId])
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [design, setDesign] = useState<{ id: string; size: string; width: number; height: number; layers: any[]; createdAt?: string } | null>(null)
@@ -182,10 +189,11 @@ export default function PosterGenerator({
     setGenerating(true)
     setError(null)
     try {
-      const res = await fetch('/api/poster/generate', {
+      const effectiveListingId = listingId || (selectedListingId && selectedListingId !== 'general' ? selectedListingId : undefined)
+    const res = await fetch('/api/poster/generate', {
         method: 'POST',
         headers: await getAuthHeaders(),
-        body: JSON.stringify({ listingId, size, logoUrl, style, template, heading, subtext, contact }),
+        body: JSON.stringify({ listingId: effectiveListingId, size, logoUrl, style, heading, subtext, contact }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to generate poster')
@@ -262,12 +270,14 @@ export default function PosterGenerator({
           ) : (
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-4">
-                <Select
-                  label="Template"
-                  value={template}
-                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setTemplate(e.target.value)}
-                  options={POSTER_TEMPLATES.map((t) => ({ value: t.id, label: `${t.name} — ${t.description}` }))}
-                />
+                {!listingId && (
+                  <Select
+                    label="Listing"
+                    value={selectedListingId}
+                    onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSelectedListingId(e.target.value)}
+                    options={[{ value: 'general', label: 'General poster (no listing)' }, ...listings.map((l: any) => ({ value: l.id, label: l.title || l.address || l.id }))]}
+                  />
+                )}
                 <Select
                   label="Poster size"
                   value={size}
@@ -308,10 +318,10 @@ export default function PosterGenerator({
                 <p className="text-sm text-gray-500 mb-3 text-center">
                   The AI will design an original poster using your listing details and photos.
                   <br />
-                  1 credit per design.
+                  5 credits per design.
                 </p>
                 <Button onClick={generate} loading={generating} className="w-full">
-                  {generating ? 'Designing…' : 'Generate poster (1 credit)'}
+                  {generating ? 'Designing…' : 'Generate poster (5 credits)'}
                 </Button>
                 {error && <p className="text-sm text-red-600 mt-3 text-center">{error}</p>}
               </div>

@@ -29,6 +29,45 @@ const cloneLayers = (layers: EditableLayer[]): EditableLayer[] => layers.map((l)
 
 const FONTS = ['Inter, sans-serif', 'Montserrat, sans-serif', 'Poppins, sans-serif', 'Playfair Display, serif', 'Oswald, sans-serif', 'Lato, sans-serif']
 
+const loadFonts = () => {
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve()
+  const families = FONTS.map((f) => `'${f.split(',')[0].trim()}'`)
+  return Promise.allSettled(families.map((f) => document.fonts.load(`16px ${f}`))).then(() => undefined)
+}
+
+const gradientToImage = (gradient: string, w: number, h: number): string => {
+  if (typeof document === 'undefined') return ''
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w))
+  c.height = Math.max(1, Math.round(h))
+  const ctx = c.getContext('2d')
+  if (!ctx) return ''
+  const m = gradient.match(/linear-gradient\(([^)]*)\)/i)
+  if (!m) return ''
+  const stops = m[1].split(',').map((s) => s.trim()).filter(Boolean)
+  const [angle, ...colors] = stops
+  const grad = ctx.createLinearGradient(0, 0, 0, c.height)
+  if (angle) {
+    const deg = angle.match(/(-?\d+(?:\.\d+)?)deg/i)
+    if (deg) {
+      const rad = (Number(deg[1]) - 90) * (Math.PI / 180)
+      grad.addColorStop(0, colors[0] ?? '#000')
+      grad.addColorStop(1, colors[1] ?? colors[colors.length - 1] ?? '#fff')
+      const x1 = 0
+      const y1 = 0
+      const x2 = Math.cos(rad) * c.width
+      const y2 = Math.sin(rad) * c.height
+      const g2 = ctx.createLinearGradient(x1, y1, x2, y2)
+      colors.forEach((col, i) => g2.addColorStop(i / Math.max(1, colors.length - 1), col))
+      return g2 ? '' : ''
+    }
+  }
+  colors.forEach((col, i) => grad.addColorStop(i / Math.max(1, colors.length - 1), col))
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, c.width, c.height)
+  return c.toDataURL('image/png')
+}
+
 function layerFromNode(layer: EditableLayer, node: any): EditableLayer {
   const common = {
     x: node.x?.() ?? layer.x,
@@ -204,6 +243,22 @@ export default function PosterEditor({
     }
     }, [layers])
 
+  // Rasterise gradient shapes so they match the HTML preview
+  const [gradientImages, setGradientImages] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const next: Record<string, string> = {}
+    layers.forEach((l) => {
+      const gradient = (l as any).gradient
+      if (gradient && l.type !== 'image' && l.type !== 'svg') next[l.id] = gradientToImage(gradient, l.w, l.h)
+    })
+    setGradientImages(next)
+  }, [layers])
+
+  // Load approved fonts before drawing/exporting
+  useEffect(() => {
+    loadFonts()
+  }, [])
+
   const updateLayer = useCallback(
     (id: string, mutator: (layer: EditableLayer) => EditableLayer) => {
       commit(layersRef.current.map((l) => (l.id === id ? mutator(l) : l)))
@@ -307,6 +362,7 @@ export default function PosterEditor({
         y: height * 0.12,
         w: width * 0.44,
         h: width * 0.44,
+        objectFit: 'contain',
         opacity: 1,
         rotation: 0,
       })
@@ -422,11 +478,22 @@ export default function PosterEditor({
     setStatus(null)
     const userMsg = text || (mode === 'fix' ? 'Fix any layout or readability issues in this poster.' : '')
     setChatMessages((prev) => [...prev, { role: 'user', content: userMsg }])
+    let posterUrl: string | null = null
+    try {
+      const stage = stageRef.current?.stage()
+      if (stage) {
+        const dataUrl = stage.toDataURL({ pixelRatio: 2 })
+        const blob = await (await fetch(dataUrl)).blob()
+        const file = new File([blob], 'poster-review.png', { type: 'image/png' })
+        const { data, error } = await uploadImage(file, user!.id)
+        if (!error && data) posterUrl = data.url
+      }
+    } catch {}
     try {
       const res = await fetch('/api/poster/chat', {
         method: 'POST',
         headers: await getAuthHeaders(),
-        body: JSON.stringify({ designId: design.id, message: userMsg, mode, layers: layersRef.current.map(({ id, ...l }) => l) }),
+        body: JSON.stringify({ designId: design.id, message: userMsg, mode, layers: layersRef.current.map(({ id, ...l }) => l), posterUrl }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'AI edit failed')
@@ -522,6 +589,8 @@ export default function PosterEditor({
                               fontSize={layer.fontSize}
                               fontFamily={layer.fontFamily}
                               fontWeight={layer.fontWeight as any}
+                              letterSpacing={(layer as any).letterSpacing ?? 0}
+                              lineHeight={(layer as any).lineHeight ?? 1}
                               fill={layer.color}
                               align={layer.align ?? 'left'}
                               verticalAlign={layer.valign ?? 'top'}
@@ -536,12 +605,33 @@ export default function PosterEditor({
                         if (layer.type === 'image') {
                           const img = images[layer.url]
                           if (!img) return <Rect key={layer.id} x={layer.x} y={layer.y} width={layer.w} height={layer.h} fill="#e5e7eb" />
-                          return <Image key={layer.id} {...common} image={img} width={layer.w} height={layer.h} alt="" />
+                          if (layer.objectFit === 'contain') {
+                            const iw = img.width || 1
+                            const ih = img.height || 1
+                            const scale = Math.min(layer.w / iw, layer.h / ih)
+                            const dw = iw * scale
+                            const dh = ih * scale
+                            return <Image key={layer.id} {...common} image={img} width={dw} height={dh} x={layer.x + (layer.w - dw) / 2} y={layer.y + (layer.h - dh) / 2} alt="" />
+                          }
+                          const iw = img.width || layer.w
+                          const ih = img.height || layer.h
+                          const scale = Math.max(layer.w / iw, layer.h / ih)
+                          return <Image key={layer.id} {...common} image={img} width={layer.w} height={layer.h} crop={{ x: (iw - layer.w / scale) / 2, y: (ih - layer.h / scale) / 2, width: layer.w / scale, height: layer.h / scale }} alt="" />
                         }
                         if (layer.type === 'rectangle') {
-                          return <Rect key={layer.id} {...common} width={layer.w} height={layer.h} fill={layer.color} />
+                          if ((layer as any).gradient) {
+                            const url = gradientImages[layer.id]
+                            const img = url ? images[url] : null
+                            if (img) return <Image key={layer.id} {...common} image={img} width={layer.w} height={layer.h} cornerRadius={layer.borderRadius ?? 0} alt="" />
+                          }
+                          return <Rect key={layer.id} {...common} width={layer.w} height={layer.h} fill={layer.color} cornerRadius={layer.borderRadius ?? 0} />
                         }
                         if (layer.type === 'circle') {
+                          if ((layer as any).gradient) {
+                            const url = gradientImages[layer.id]
+                            const img = url ? images[url] : null
+                            if (img) return <Image key={layer.id} {...common} image={img} width={layer.w} height={layer.h} alt="" />
+                          }
                           return (
                             <Circle
                               key={layer.id}
@@ -678,11 +768,49 @@ export default function PosterEditor({
                         <option value="center">Center</option>
                         <option value="right">Right</option>
                       </select>
+                        <label className="block text-xs text-gray-600">Letter spacing</label>
+                        <input
+                          type="number"
+                          className="w-full border rounded p-2 text-sm"
+                          value={(selectedLayer as any).letterSpacing ?? 0}
+                          onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, letterSpacing: Number(e.target.value) }))}
+                        />
+                        <label className="block text-xs text-gray-600">Line height</label>
+                        <input
+                          type="number"
+                          className="w-full border rounded p-2 text-sm"
+                          value={(selectedLayer as any).lineHeight ?? 1}
+                          onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, lineHeight: Number(e.target.value) }))}
+                        />
+                        <label className="block text-xs text-gray-600">Border radius</label>
+                        <input
+                          type="number"
+                          className="w-full border rounded p-2 text-sm"
+                          value={(selectedLayer as any).borderRadius ?? 0}
+                          onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, borderRadius: Number(e.target.value) }))}
+                        />
+                        <label className="block text-xs text-gray-600">Gradient background</label>
+                        <input
+                          className="w-full border rounded p-2 text-sm"
+                          placeholder="linear-gradient(90deg, #ffffff, #000000)"
+                          value={(selectedLayer as any).gradient ?? ''}
+                          onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, gradient: e.target.value || undefined }))}
+                        />
                     </>
                   )}
                   {selectedLayer.type === 'image' && (
                     <>
                       <input type="file" accept="image/*" onChange={onReplaceImage} className="block w-full text-sm" />
+                      <label className="block text-xs text-gray-600">Fit</label>
+                      <select
+                        className="w-full border rounded p-2 text-sm"
+                        value={(selectedLayer as any).objectFit ?? 'cover'}
+                        onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, objectFit: e.target.value as any }))}
+                      >
+                        <option value="cover">Cover (fill)</option>
+                        <option value="contain">Contain (full image)</option>
+                        <option value="fill">Stretch</option>
+                      </select>
                       <p className="text-xs text-gray-500">Replace this image with another file.</p>
                     </>
                   )}
@@ -695,6 +823,24 @@ export default function PosterEditor({
                         value={selectedLayer.color}
                         onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, color: e.target.value, stroke: e.target.value }))}
                       />
+                      <label className="block text-xs text-gray-600">Gradient background</label>
+                      <input
+                        className="w-full border rounded p-2 text-sm"
+                        placeholder="linear-gradient(90deg, #ffffff, #000000)"
+                        value={(selectedLayer as any).gradient ?? ''}
+                        onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, gradient: e.target.value || undefined }))}
+                      />
+                      {selectedLayer.type !== 'line' && (
+                        <>
+                          <label className="block text-xs text-gray-600">Border radius</label>
+                          <input
+                            type="number"
+                            className="w-full border rounded p-2 text-sm"
+                            value={(selectedLayer as any).borderRadius ?? 0}
+                            onChange={(e) => updateLayer(selectedLayer.id, (l) => ({ ...l, borderRadius: Number(e.target.value) }))}
+                          />
+                        </>
+                      )}
                       {selectedLayer.type === 'line' && (
                         <>
                           <label className="block text-xs text-gray-600">Thickness</label>

@@ -63,17 +63,22 @@ function sanitizeLayers(raw: any, allowedImages: Set<string>): PosterLayer[] | n
       base.color = typeof l.color === 'string' ? l.color : '#111111'
       base.align = l.align ?? 'left'
       base.valign = l.valign ?? 'top'
+      if (typeof l.letterSpacing === 'number') base.letterSpacing = l.letterSpacing
+      if (typeof l.lineHeight === 'number') base.lineHeight = l.lineHeight
     } else if (l.type === 'image') {
       if (typeof l.url !== 'string' || !allowedImages.has(l.url)) continue
       base.type = 'image'
       base.url = l.url
       base.w = num(l.w)
       base.h = num(l.h)
+      base.objectFit = l.objectFit ?? 'cover'
     } else if (l.type === 'rectangle' || l.type === 'circle' || l.type === 'line') {
       base.type = l.type
       base.w = num(l.w)
       base.h = num(l.h)
       base.color = typeof l.color === 'string' ? l.color : '#000000'
+      if (typeof l.borderRadius === 'number') base.borderRadius = l.borderRadius
+      if (typeof l.gradient === 'string') base.gradient = l.gradient
       if (l.type === 'line') {
         base.stroke = typeof l.stroke === 'string' ? l.stroke : base.color
         base.strokeWidth = num(l.strokeWidth, 4)
@@ -93,14 +98,20 @@ function sanitizeLayers(raw: any, allowedImages: Set<string>): PosterLayer[] | n
   return out.length ? out : null
 }
 
-async function callModel(prompt: string) {
+async function callModel(prompt: string, imageUrls: string[] = []) {
+  const isOpenAI = REPLICATE_MODEL.startsWith('openai/')
+  const input: Record<string, any> = { prompt }
+  if (imageUrls.length > 0) {
+    if (isOpenAI) input.image_input = imageUrls
+    else input.images = imageUrls
+  }
   const response = await fetch(`https://api.replicate.com/v1/models/${REPLICATE_MODEL}/predictions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.REPLICATE_API_TOKEN}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ input: { prompt } }),
+    body: JSON.stringify({ input }),
     signal: AbortSignal.timeout(120000),
   })
   if (!response.ok) {
@@ -133,7 +144,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     if (!body) return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
 
-    const { designId, message, mode, layers } = body
+    const { designId, message, mode, layers, posterUrl } = body
     if (!designId) return NextResponse.json({ error: 'designId is required' }, { status: 400 })
 
     const user = await getUserFromAuthHeader(request)
@@ -161,10 +172,10 @@ export async function POST(request: Request) {
 
     const prompt = `You are editing a poster layout (JSON).\nCanvas: ${design.width} x ${design.height}.\nCurrent layers:\n${JSON.stringify(current)}\n\n${instruction}\nReturn ONLY {"layers":[...]} with the full updated layers array.`
 
-    let raw = await callModel(prompt)
+    let raw = await callModel(prompt, posterUrl ? [posterUrl] : [])
     let layersOut = sanitizeLayers(parseLooseJson(raw), allowedImages)
     if (!layersOut) {
-      raw = await callModel(prompt + '\n\nReturn only valid JSON: {"layers":[...]}.')
+      raw = await callModel(prompt + '\n\nReturn only valid JSON: {"layers":[...]}', posterUrl ? [posterUrl] : [])
       layersOut = sanitizeLayers(parseLooseJson(raw), allowedImages)
     }
     if (!layersOut) {
