@@ -6,7 +6,7 @@ import type { PosterLayer } from '@/lib/poster/types'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'openai/gpt-5.6-sol'
+const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'openai/gpt-5.6-terra'
 
 async function getUserFromAuthHeader(request: Request) {
   const authHeader = request.headers.get('Authorization')

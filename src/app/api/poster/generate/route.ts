@@ -15,7 +15,7 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 
 // Model + provider are configurable so they can be changed without redeploying code.
 // Default follows the requested model (OpenAI GPT-5.6-luna on Replicate).
-const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'openai/gpt-5.6-sol'
+const REPLICATE_MODEL = process.env.REPLICATE_POSTER_MODEL || 'openai/gpt-5.6-terra'
 const CREDIT_COST = 5
 
 const SIZES: Record<string, { width: number; height: number }> = {
