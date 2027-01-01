@@ -5,9 +5,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
+import { POSTER_TEMPLATES } from '@/lib/poster/templates'
 import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
-import { Textarea, Select } from '@/components/ui/Input'
+import { Textarea, Select, Input } from '@/components/ui/Input'
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   try {
@@ -138,16 +139,27 @@ export default function PosterGenerator({
   listingId,
   listingTitle,
   onClose,
+  onCreated,
 }: {
-  listingId: string
-  listingTitle: string
+  listingId?: string
+  listingTitle?: string
   onClose: () => void
+  onCreated?: (design: any) => void
 }) {
   const { user } = useAuth()
   const [size, setSize] = useState<string>('1080x1350')
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [style, setStyle] = useState('')
+  const [template, setTemplate] = useState<string>(listingId ? 'just_listed' : 'modern_minimal')
+  const [heading, setHeading] = useState('')
+  const [subtext, setSubtext] = useState('')
+  const [contact, setContact] = useState('')
+
+  useEffect(() => {
+    const t = POSTER_TEMPLATES.find((x) => x.id === template)
+    if (t) setSize(t.defaultSize)
+  }, [template])
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [design, setDesign] = useState<{ id: string; size: string; width: number; height: number; layers: any[]; createdAt?: string } | null>(null)
@@ -173,11 +185,12 @@ export default function PosterGenerator({
       const res = await fetch('/api/poster/generate', {
         method: 'POST',
         headers: await getAuthHeaders(),
-        body: JSON.stringify({ listingId, size, logoUrl, style }),
+        body: JSON.stringify({ listingId, size, logoUrl, style, template, heading, subtext, contact }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to generate poster')
       setDesign(data.design)
+      onCreated?.(data.design)
     } catch (e: any) {
       setError(e?.message || 'Failed to generate poster')
     } finally {
@@ -195,7 +208,7 @@ export default function PosterGenerator({
               Close
             </Button>
           </div>
-          <p className="text-sm text-gray-500 mb-4">{listingTitle}</p>
+          {listingTitle && <p className="text-sm text-gray-500 mb-4">{listingTitle}</p>}
 
           {design ? (
             editing ? (
@@ -250,6 +263,12 @@ export default function PosterGenerator({
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-4">
                 <Select
+                  label="Template"
+                  value={template}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setTemplate(e.target.value)}
+                  options={POSTER_TEMPLATES.map((t) => ({ value: t.id, label: `${t.name} — ${t.description}` }))}
+                />
+                <Select
                   label="Poster size"
                   value={size}
                   onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSize(e.target.value)}
@@ -281,6 +300,9 @@ export default function PosterGenerator({
                   placeholder="e.g. modern, warm, luxury"
                   rows={3}
                 />
+                <Input label="Heading (optional)" value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="e.g. Merry Christmas" />
+                <Input label="Subtext (optional)" value={subtext} onChange={(e) => setSubtext(e.target.value)} placeholder="e.g. Wishing you a joyful season" />
+                <Input label="Contact (optional)" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Phone / email / website" />
               </div>
               <div className="flex flex-col items-center justify-center">
                 <p className="text-sm text-gray-500 mb-3 text-center">

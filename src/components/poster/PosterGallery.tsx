@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import PosterEditor from './PosterEditor'
+import PosterGenerator from './PosterGenerator'
 import MiniPreview from './MiniPreview'
 import { Button } from '@/components/ui/Button'
 
@@ -36,6 +37,7 @@ export default function PosterGallery({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [active, setActive] = useState<Poster | null>(null)
+  const [creating, setCreating] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -87,15 +89,22 @@ export default function PosterGallery({ onClose }: { onClose: () => void }) {
     )
   }
 
+  if (creating) {
+    return <PosterGenerator onClose={() => { setCreating(false); load() }} onCreated={() => load()} />
+  }
+
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
         <div className="p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-bold">My posters</h2>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              Close
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={() => setCreating(true)}>New poster</Button>
+              <Button variant="ghost" size="sm" onClick={onClose}>
+                Close
+              </Button>
+            </div>
           </div>
 
           {loading ? (

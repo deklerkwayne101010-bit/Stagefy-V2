@@ -8,6 +8,7 @@ import {
   canPerformAction,
 } from '@/lib/credits'
 import { getAdminClient } from '@/lib/supabase'
+import { getTemplate, type PosterTemplate } from '@/lib/poster/templates'
 import type { PosterLayer, PosterDesign } from '@/lib/poster/types'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -173,6 +174,29 @@ function buildPrompt(data: any, imageUrls: string[], size: { width: number; heig
   return parts.join('\n')
 }
 
+function buildGeneralPrompt({ template, heading, subtext, contact, style, size, imageUrls }: { template?: PosterTemplate; heading?: string; subtext?: string; contact?: string; style?: string; size: { width: number; height: number }; imageUrls: string[] }) {
+  const parts: string[] = []
+  parts.push('Create a single, original poster as a JSON layout.')
+  parts.push(`Canvas: exactly ${size.width} x ${size.height} pixels.`)
+  parts.push('Return ONLY a JSON object. No markdown, no code fences, no comments.')
+  parts.push('Schema: { "width": <number>, "height": <number>, "background": "<hex color>", "layers": [ ... ] }')
+  parts.push('Each layer needs "type" and numeric "x","y" (pixels from top-left).')
+  parts.push('Layer types: text (text,w,h,fontSize,fontFamily,fontWeight,color,align,valign,opacity), image (url,w,h,opacity), rectangle/circle (w,h,color,opacity), line (w,h,stroke,strokeWidth,opacity), svg (svg,w,h,color,opacity).')
+  parts.push('Design rules: clear hierarchy, safe margins of at least 5% on all sides, readable fonts (Inter, Montserrat, Poppins, Playfair Display, Oswald, Lato), high contrast, never stretch images, cohesive colours, concise text.')
+  if (template) parts.push(`Template theme: ${template.name} — ${template.style}`)
+  if (style) parts.push(`Additional style request: ${style}`)
+  parts.push('CONTENT (use these values; omit anything empty, never invent facts):')
+  if (heading) parts.push(`- Heading: ${heading}`)
+  if (subtext) parts.push(`- Subtext: ${subtext}`)
+  if (contact) parts.push(`- Contact: ${contact}`)
+  if (!heading && !subtext && !contact) parts.push('(no text provided — design a visually striking poster for the chosen theme)')
+  parts.push('AVAILABLE IMAGES (use these exact URLs if needed):')
+  imageUrls.forEach((url, i) => parts.push(`[IMAGE ${i}] ${url}`))
+  if (imageUrls.length === 0) parts.push('(none)')
+  parts.push('Return the JSON object now.')
+  return parts.join('\n')
+}
+
 const CORRECTION = (previous: string) =>
   `Your previous response could not be used (invalid JSON or invalid layers). ` +
   `Return ONLY one valid JSON object matching the schema, no markdown/fences/comments. ` +
@@ -235,9 +259,9 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     if (!body) return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
 
-    const { listingId, size, logoUrl, style } = body
-    if (!listingId) return NextResponse.json({ error: 'listingId is required' }, { status: 400 })
-    if (!SIZES[size]) return NextResponse.json({ error: 'Invalid poster size' }, { status: 400 })
+    const { listingId, size, logoUrl, style, template, heading, subtext, contact } = body
+    // listingId is optional (general posters have none)
+    const templateObj = template ? getTemplate(String(template)) : undefined
 
     const user = await getUserFromAuthHeader(request)
     if (!user?.id) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
@@ -248,33 +272,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Server configuration error' }, { status: 500 })
     }
 
-    // Verify ownership (server-checked): listing must belong to the user.
-    const { data: listing, error: listingError } = await (admin as any)
-      .from('crm_listings')
-      .select('*')
-      .eq('id', listingId)
-      .eq('user_id', userId)
-      .single()
-
-    if (listingError || !listing) {
-      return NextResponse.json({ error: 'Listing not found' }, { status: 404 })
+    let listing: any = null
+    if (listingId) {
+      const { data: listingData, error: listingError } = await (admin as any)
+        .from('crm_listings')
+        .select('*')
+        .eq('id', listingId)
+        .eq('user_id', userId)
+        .single()
+      if (listingError || !listingData) {
+        return NextResponse.json({ error: 'Listing not found' }, { status: 404 })
+      }
+      listing = listingData
     }
 
-    // Load listing photos (media_items linked to the listing).
-    const { data: photos } = await (admin as any)
-      .from('media_items')
-      .select('url')
-      .eq('listing_id', listingId)
-      .eq('user_id', userId)
-      .eq('type', 'image')
-      .order('created_at', { ascending: true })
-      .limit(8)
+    const photoUrls: string[] = []
+    if (listingId) {
+      const { data: photos } = await (admin as any)
+        .from('media_items')
+        .select('url')
+        .eq('listing_id', listingId)
+        .eq('user_id', userId)
+        .eq('type', 'image')
+        .order('created_at', { ascending: true })
+        .limit(8)
+      photoUrls.push(...(photos || []).map((p: any) => p.url).filter((u: string) => typeof u === 'string' && u))
+    }
 
-    const photoUrls = (photos || []).map((p: any) => p.url).filter((u: string) => typeof u === 'string' && u)
     const imageUrls: string[] = logoUrl ? [logoUrl, ...photoUrls] : photoUrls
     const validImageUrls: Set<string> = new Set(imageUrls)
 
-    const sizeSpec = SIZES[size]
+    const sizeKey = SIZES[size] ? size : (templateObj?.defaultSize || '1080x1350')
+    const sizeSpec = SIZES[sizeKey]
 
     // Check credits and reserve (1 credit) before calling the model.
     const canPerform = await canPerformAction(userId, CREDIT_COST)
@@ -292,7 +321,10 @@ export async function POST(request: Request) {
     }
 
     try {
-      const prompt = buildPrompt(listing, imageUrls, sizeSpec, style)
+      const combinedStyle = [templateObj?.style, style].filter(Boolean).join('. ')
+      const prompt = listing
+        ? buildPrompt(listing, imageUrls, sizeSpec, combinedStyle)
+        : buildGeneralPrompt({ template: templateObj, heading, subtext, contact, style: combinedStyle, size: sizeSpec, imageUrls })
 
       let raw = await callModel(prompt, imageUrls)
       let design = sanitizeDesign(parseLooseJson(raw), validImageUrls)
@@ -311,8 +343,8 @@ export async function POST(request: Request) {
         .from('poster_designs')
         .insert({
           user_id: userId,
-          listing_id: listingId,
-          size,
+          listing_id: listingId || null,
+          size: sizeKey,
           width: design.width,
           height: design.height,
           prompt: null,

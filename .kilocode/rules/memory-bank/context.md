@@ -55,6 +55,11 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 - [x] `PosterEditor` additions — chat panel + "Fix design" (applies layers to canvas, persists on Save), inline text editing (double-click text → textarea, Enter/blur commits)
 - [x] `MiniPreview` — compact gallery preview
 
+### AI Posters (general + templates)
+- [x] `/api/poster/generate` now supports optional `listingId` (general posters with no listing) + `template`, `heading`, `subtext`, `contact`
+- [x] Pre-defined templates: Christmas, Holiday Season, Just Listed, Open House, Price Drop, Modern Minimal, Luxury, Custom (`src/lib/poster/templates.ts`)
+- [x] PosterGenerator: template selector (pre-fills size), optional heading/subtext/contact; general posters from gallery "New poster"
+
 ### Technical Foundation
 - [x] Supabase client configuration
 - [x] Database types and interfaces
@@ -97,6 +102,7 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 | `src/components/poster/PosterGallery.tsx` | Posters gallery (preview/edit/delete) | ✅ Complete |
 | `src/components/poster/MiniPreview.tsx` | Compact poster preview | ✅ Complete |
 | `src/app/crm/posters/page.tsx` | Posters gallery page (URL-only, not in sidebar) | ✅ Complete |
+| `src/lib/poster/templates.ts` | Pre-defined poster templates (Christmas, etc.) | ✅ Complete |
 | `src/lib/` | Utilities & types | ✅ Complete |
 | `src/components/ui/` | UI components | ✅ Complete |
 | `src/components/layout/` | Layout components | ✅ Complete |
@@ -222,3 +228,4 @@ PAYFAST_ENVIRONMENT=sandbox # or 'live'
 | 2027-01-01 | Stage 2 Konva poster editor: /api/poster/save (free edits), PosterEditor (select/move/resize/rotate/delete, edit text/font/colour/align, replace image, add text/shape/logo, reorder, undo/redo, zoom, save, PNG/PDF via jsPDF), wired into generator; added konva/react-konva/jspdf. |
 | 2027-01-01 | Stage 3 AI posters: /api/poster/list (GET/DELETE) + /api/poster/chat (AI layer edits, free, preserves image URLs), PosterGallery (preview/open/delete) + "My Posters" button, PosterEditor chat panel + "Fix design" one-pass + inline double-click text editing; added MiniPreview. |
 | 2027-01-01 | Posters now a standalone page at /crm/posters (URL-only, not in sidebar); listings "My Posters" button links to it; removed the modal. |
+| 2027-01-01 | Posters decoupled from listings (optional listingId) + pre-defined templates (Christmas, Holiday, Just Listed, Open House, Price Drop, Modern Minimal, Luxury, Custom) via /api/poster/generate general flow; gallery "New poster" creates general posters with template/size/text/logo. |
