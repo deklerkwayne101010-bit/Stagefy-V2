@@ -1,4 +1,4 @@
-// Poster generator wizard: photos, agent profile, style, details, then generate.
+// Poster generator wizard: mirrors the AI template wizard flow and styling.
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
 import { StyleSelector } from '@/components/templates/StyleSelector'
-import { POSTER_TEMPLATES, POSTER_TEMPLATE_CATEGORIES, getTemplate, type PosterTemplate, type PosterTemplateCategory } from '@/lib/poster/templates'
+import { POSTER_TEMPLATES, POSTER_TEMPLATE_CATEGORIES, type PosterTemplate, type PosterTemplateCategory } from '@/lib/poster/templates'
 import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
 import { Textarea, Select, Input } from '@/components/ui/Input'
@@ -180,7 +180,7 @@ const EMPTY_DETAILS: Details = {
   contact: '',
 }
 
-type Step = 'template' | 'photos' | 'agent' | 'style' | 'details' | 'review'
+type Step = 'frames' | 'upload' | 'agent' | 'style' | 'details'
 
 export default function PosterGenerator({
   listingId,
@@ -194,9 +194,9 @@ export default function PosterGenerator({
   onCreated?: (design: any) => void
 }) {
   const { user } = useAuth()
-  const [step, setStep] = useState<Step>('template')
+  const [step, setStep] = useState<Step>('frames')
   const [templateId, setTemplateId] = useState('custom')
-  const [category, setCategory] = useState<PosterTemplateCategory>('holiday')
+  const [templateCategory, setTemplateCategory] = useState<PosterTemplateCategory>('holiday')
   const [size, setSize] = useState<string>('1080x1350')
   const [listing, setListing] = useState<any>(null)
   const [availablePhotos, setAvailablePhotos] = useState<string[]>([])
@@ -219,6 +219,7 @@ export default function PosterGenerator({
   const [error, setError] = useState<string | null>(null)
   const [design, setDesign] = useState<{ id: string; size: string; width: number; height: number; layers: any[]; createdAt?: string } | null>(null)
   const [editing, setEditing] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -277,13 +278,18 @@ export default function PosterGenerator({
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
     if (!files.length || !user?.id) return
-    const urls: string[] = []
-    for (const file of files) {
-      const { data, error } = await uploadImage(file, user.id)
-      if (!error && data) urls.push(data.url)
+    setIsUploading(true)
+    try {
+      const urls: string[] = []
+      for (const file of files) {
+        const { data, error } = await uploadImage(file, user.id)
+        if (!error && data) urls.push(data.url)
+      }
+      setSelectedPhotos((prev) => [...prev, ...urls].slice(-Math.max(1, photoCount)))
+    } finally {
+      setIsUploading(false)
+      e.target.value = ''
     }
-    setSelectedPhotos((prev) => [...prev, ...urls].slice(-Math.max(1, photoCount)))
-    e.target.value = ''
   }
 
   const handleLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -336,358 +342,473 @@ export default function PosterGenerator({
   }
 
   const steps: { key: Step; label: string }[] = [
-    { key: 'template', label: 'Template' },
-    { key: 'photos', label: 'Photos' },
-    { key: 'agent', label: 'Agent' },
+    { key: 'frames', label: 'Photo Frames' },
+    { key: 'upload', label: 'Upload Photos' },
+    { key: 'agent', label: 'Agent Profile' },
     { key: 'style', label: 'Style' },
-    { key: 'details', label: 'Details' },
-    { key: 'review', label: 'Review' },
+    { key: 'details', label: 'Property Details' },
   ]
   const stepIndex = steps.findIndex((s) => s.key === step)
+  const needsMorePhotos = !listingId && selectedPhotos.length < photoCount
+  const detailsComplete =
+    !!details.header.trim() &&
+    (!listingId ||
+      [details.price, details.location, details.propertyType, details.bedrooms, details.bathrooms, details.squareMeters, details.keyFeatures].every((v) => v.trim()))
 
   const canContinue =
-    step === 'template'
+    step === 'frames'
       ? true
-      : step === 'photos'
-      ? listingId
-        ? selectedPhotos.length > 0 || availablePhotos.length === 0
+      : step === 'upload'
+        ? listingId
+          ? selectedPhotos.length > 0
+          : !needsMorePhotos
         : true
-      : step === 'agent'
-        ? true
-        : step === 'style'
-          ? true
-          : step === 'details'
-            ? true
-            : true
 
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-        <div className="p-6">
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="text-xl font-bold">Create poster</h2>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              Close
-            </Button>
+  const stepContent = () => {
+    if (step === 'frames') {
+      return (
+        <div>
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 mx-auto bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center mb-4">
+              <span className="text-3xl">🖼️</span>
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">How many photo frames do you want?</h3>
+            <p className="text-gray-500">Select the number of property photos to display in your poster</p>
           </div>
-          {listingTitle && <p className="text-sm text-gray-500 mb-4">{listingTitle}</p>}
 
-          {design ? (
-            editing ? (
-              <PosterEditor
-                design={{
-                  id: design.id,
-                  size: design.size,
-                  width: design.width,
-                  height: design.height,
-                  layers: design.layers,
+          <div className="grid grid-cols-3 gap-3 mb-6">
+            {[1, 2, 3, 4, 5, 6].map((num) => (
+              <button
+                key={num}
+                onClick={() => {
+                  setPhotoCount(num)
+                  setSelectedPhotos((prev) => prev.slice(-num))
                 }}
-                onClose={() => {
-                  setEditing(false)
-                  onClose()
-                }}
-                onSaved={(d) => setDesign({ ...design, layers: d.layers })}
-              />
-            ) : (
-              <div>
-                <PosterPreview
-                  design={{
-                    width: design.width,
-                    height: design.height,
-                    background:
-                      (design.layers as any[]).find(
-                        (l) =>
-                          l.type === 'rectangle' &&
-                          Math.abs((l.x ?? 0)) < 1 &&
-                          Math.abs((l.y ?? 0)) < 1 &&
-                          Math.abs((l.w ?? 0) - design.width) < 1 &&
-                          Math.abs((l.h ?? 0) - design.height) < 1
-                      )?.color ?? '#ffffff',
-                    layers: design.layers,
-                  }}
-                />
-                <div className="flex gap-3 mt-4 justify-end flex-wrap">
-                  <Button onClick={() => setEditing(true)}>Edit in full editor</Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setDesign(null)
-                      setEditing(false)
-                    }}
-                  >
-                    Create another
-                  </Button>
-                  <Button onClick={onClose}>Done</Button>
+                className={`p-4 rounded-lg border-2 text-center transition-all ${photoCount === num ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
+              >
+                <span className="text-2xl font-bold text-gray-900">{num}</span>
+                <span className="block text-xs text-gray-500 mt-1">{num === 1 ? 'Frame' : 'Frames'}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-gray-100 rounded-lg p-4">
+            <p className="text-sm font-medium text-gray-700 mb-3 text-center">Your poster will look like:</p>
+            <div
+              className="grid gap-2"
+              style={{ gridTemplateColumns: photoCount <= 2 ? 'repeat(2, 1fr)' : photoCount <= 4 ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)' }}
+            >
+              {Array.from({ length: photoCount }).map((_, i) => (
+                <div key={i} className="aspect-video bg-gray-300 rounded-lg flex items-center justify-center">
+                  <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 2 0 002 2z" />
+                  </svg>
                 </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    if (step === 'upload') {
+      return (
+        <div>
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 mx-auto bg-gradient-to-br from-orange-500 to-red-600 rounded-2xl flex items-center justify-center mb-4">
+              <span className="text-3xl">📸</span>
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              {listingId ? `Choose ${photoCount} Photo${photoCount > 1 ? 's' : ''}` : `Upload ${photoCount} Photo${photoCount > 1 ? 's' : ''}`}
+            </h3>
+            <p className="text-gray-500">{listingId ? 'Select the listing photos to use on your poster' : 'Upload the property photos for your poster'}</p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 mb-6">
+            {selectedPhotos.map((img, index) => (
+              <div key={img} className="relative group aspect-video bg-gray-100 rounded-lg overflow-hidden">
+                <img src={img} alt={`Upload ${index + 1}`} className="w-full h-full object-cover" />
+                <button
+                  onClick={() => setSelectedPhotos((prev) => prev.filter((u) => u !== img))}
+                  className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
-            )
-          ) : (
-            <>
-              <div className="flex items-center gap-2 mb-6 mt-4">
-                {steps.map((s, i) => (
-                  <React.Fragment key={s.key}>
-                    <div className="flex items-center gap-2">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${i <= stepIndex ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'}`}>
-                        {i + 1}
-                      </div>
-                      <span className={`text-sm hidden sm:block ${i <= stepIndex ? 'text-gray-900' : 'text-gray-500'}`}>{s.label}</span>
-                    </div>
-                    {i < steps.length - 1 && <div className={`flex-1 h-0.5 mx-2 ${i < stepIndex ? 'bg-blue-600' : 'bg-gray-200'}`} />}
-                  </React.Fragment>
+            ))}
+
+            {selectedPhotos.length < Math.max(photoCount, availablePhotos.length) && (
+              <label className="border-2 border-dashed border-gray-300 rounded-lg p-4 flex flex-col items-center justify-center aspect-video cursor-pointer hover:border-orange-500 transition-colors">
+                {isUploading ? (
+                  <svg className="animate-spin h-6 w-6 text-orange-500" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                ) : (
+                  <>
+                    <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span className="text-xs text-gray-500 mt-2">Add Photo</span>
+                  </>
+                )}
+                <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
+              </label>
+            )}
+          </div>
+
+          {listingId && availablePhotos.length > 0 && (
+            <div className="grid grid-cols-3 md:grid-cols-4 gap-3 mb-6">
+              {availablePhotos.map((url) => {
+                const selected = selectedPhotos.includes(url)
+                return (
+                  <button
+                    key={url}
+                    onClick={() => togglePhoto(url)}
+                    className={`relative aspect-video rounded-lg overflow-hidden border-2 ${selected ? 'border-blue-500' : 'border-gray-200'}`}
+                  >
+                    <img src={url} alt="" className="w-full h-full object-cover" />
+                    {selected && <div className="absolute inset-0 bg-blue-500/20 flex items-center justify-center text-white text-xl">✓</div>}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          <div className="bg-gray-100 rounded-lg p-4">
+            <div className="flex justify-between text-sm mb-2">
+              <span className="text-gray-600">{selectedPhotos.length} of {photoCount} photos selected</span>
+              <span className="text-gray-500">{Math.round((selectedPhotos.length / Math.max(1, photoCount)) * 100)}%</span>
+            </div>
+            <div className="w-full bg-gray-200 rounded-full h-2">
+              <div className="bg-orange-500 h-2 rounded-full transition-all" style={{ width: `${Math.min(100, (selectedPhotos.length / Math.max(1, photoCount)) * 100)}%` }} />
+            </div>
+          </div>
+
+          {needsMorePhotos && (
+            <p className="text-sm text-orange-600 mt-3 text-center">
+              Please upload {photoCount - selectedPhotos.length} more photo{photoCount - selectedPhotos.length > 1 ? 's' : ''}
+            </p>
+          )}
+        </div>
+      )
+    }
+
+    if (step === 'agent') {
+      return (
+        <div>
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 mx-auto bg-gradient-to-br from-green-500 to-teal-600 rounded-2xl flex items-center justify-center mb-4">
+              <span className="text-3xl">👤</span>
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Do you want to include your agent profile?</h3>
+            <p className="text-gray-500">Add your contact information to the poster</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 mb-6">
+            <button onClick={() => setIncludeAgent(true)} className={`p-6 rounded-lg border-2 text-center transition-all ${includeAgent ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-gray-300'}`}>
+              <span className="text-4xl mb-3 block">✅</span>
+              <span className="font-semibold text-gray-900">Yes, include my profile</span>
+              <p className="text-sm text-gray-500 mt-2">Add your name, email, and phone</p>
+            </button>
+            <button onClick={() => setIncludeAgent(false)} className={`p-6 rounded-lg border-2 text-center transition-all ${!includeAgent ? 'border-gray-400 bg-gray-50' : 'border-gray-200 hover:border-gray-300'}`}>
+              <span className="text-4xl mb-3 block">❌</span>
+              <span className="font-semibold text-gray-900">No, skip this step</span>
+              <p className="text-sm text-gray-500 mt-2">Create poster without agent info</p>
+            </button>
+          </div>
+
+          {includeAgent && (
+            <div className="grid md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
+                <Input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="e.g., John Smith" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                <Input type="email" value={agentEmail} onChange={(e) => setAgentEmail(e.target.value)} placeholder="e.g., john@agency.com" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Phone</label>
+                <Input type="tel" value={agentPhone} onChange={(e) => setAgentPhone(e.target.value)} placeholder="e.g., +27 82 123 4567" />
+              </div>
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (step === 'style') {
+      return (
+        <div>
+          <div className="text-center mb-6">
+            <div className="w-16 h-16 mx-auto bg-gradient-to-br from-pink-500 to-rose-600 rounded-2xl flex items-center justify-center mb-4">
+              <span className="text-3xl">🎨</span>
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Choose Your Style</h3>
+            <p className="text-gray-500">Pick a color scheme, typography, layout, and template</p>
+          </div>
+
+          <div className="space-y-6">
+            <Select
+              label="Poster size"
+              value={size}
+              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSize(e.target.value)}
+              options={POSTER_SIZES.map((s) => ({ value: s.value, label: `${s.label} — ${s.hint}` }))}
+            />
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Template</label>
+              <div className="flex gap-2 flex-wrap mb-3">
+                {POSTER_TEMPLATE_CATEGORIES.map((c) => (
+                  <button
+                    key={c.value}
+                    onClick={() => setTemplateCategory(c.value)}
+                    className={`px-3 py-1 rounded-full text-sm transition-colors ${templateCategory === c.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                  >
+                    {c.label}
+                  </button>
                 ))}
               </div>
-
-              {step === 'template' && (
-                <div className="space-y-4">
-                  <div className="flex gap-2 flex-wrap">
-                    {POSTER_TEMPLATE_CATEGORIES.map((c) => (
-                      <button
-                        key={c.value}
-                        onClick={() => setCategory(c.value)}
-                        className={`px-4 py-2 rounded-full text-sm font-medium ${category === c.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-                      >
-                        {c.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {POSTER_TEMPLATES.filter((t) => t.category === category).map((t) => (
-                      <button
-                        key={t.id}
-                        onClick={() => selectTemplate(t)}
-                        className={`p-4 rounded-xl border-2 text-left ${templateId === t.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
-                      >
-                        <p className="font-semibold text-gray-900">{t.name}</p>
-                        <p className="text-xs text-gray-500 mt-1">{t.description}</p>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-xs text-gray-500">
-                    Templates set the theme and mood; the AI designs the layout from scratch using your photos and details.
-                  </p>
-                </div>
-              )}
-
-              {step === 'photos' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {[1, 2, 3, 4, 5, 6].map((num) => (
-                      <button
-                        key={num}
-                        onClick={() => {
-                          setPhotoCount(num)
-                          setSelectedPhotos((prev) => prev.slice(-num))
-                        }}
-                        className={`p-4 rounded-lg border-2 text-center ${photoCount === num ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
-                      >
-                        <span className="text-2xl font-bold text-gray-900">{num}</span>
-                        <span className="block text-xs text-gray-500 mt-1">{num === 1 ? 'Photo' : 'Photos'}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Photos</label>
-                    {availablePhotos.length > 0 ? (
-                      <div className="grid grid-cols-3 md:grid-cols-4 gap-3">
-                        {availablePhotos.map((url) => {
-                          const selected = selectedPhotos.includes(url)
-                          return (
-                            <button
-                              key={url}
-                              onClick={() => togglePhoto(url)}
-                              className={`relative aspect-video rounded-lg overflow-hidden border-2 ${selected ? 'border-blue-500' : 'border-gray-200'}`}
-                            >
-                              <img src={url} alt="" className="w-full h-full object-cover" />
-                              {selected && <div className="absolute inset-0 bg-blue-500/20 flex items-center justify-center text-white text-xl">✓</div>}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    ) : (
-                      <label className="border-2 border-dashed border-gray-300 rounded-lg p-8 flex flex-col items-center justify-center cursor-pointer hover:border-blue-400">
-                        <span className="text-sm text-gray-600">Click to upload photos</span>
-                        <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handlePhotoUpload} className="hidden" />
-                      </label>
-                    )}
-                    <p className="text-xs text-gray-500 mt-2">{selectedPhotos.length} of {photoCount} selected</p>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Logo (optional)</label>
-                    <input type="file" accept="image/*" onChange={handleLogo} className="block w-full text-sm" />
-                    {logoPreview && (
-                      <div className="mt-2 flex items-center gap-2">
-                        <img src={logoPreview} alt="logo" className="h-12 object-contain border rounded" />
-                        <Button size="sm" variant="ghost" onClick={() => { setLogoUrl(null); setLogoPreview(null) }}>Remove</Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {step === 'agent' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <button onClick={() => setIncludeAgent(true)} className={`p-6 rounded-lg border-2 text-center ${includeAgent ? 'border-green-500 bg-green-50' : 'border-gray-200'}`}>
-                      <span className="text-4xl block mb-3">✅</span>
-                      <span className="font-semibold">Yes, include my profile</span>
-                    </button>
-                    <button onClick={() => setIncludeAgent(false)} className={`p-6 rounded-lg border-2 text-center ${!includeAgent ? 'border-gray-400 bg-gray-50' : 'border-gray-200'}`}>
-                      <span className="text-4xl block mb-3">❌</span>
-                      <span className="font-semibold">No, skip</span>
-                    </button>
-                  </div>
-                  {includeAgent && (
-                    <div className="grid md:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-sm font-medium mb-1">Name</label>
-                        <Input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="e.g., John Smith" />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-1">Email</label>
-                        <Input type="email" value={agentEmail} onChange={(e) => setAgentEmail(e.target.value)} placeholder="john@agency.com" />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-1">Phone</label>
-                        <Input type="tel" value={agentPhone} onChange={(e) => setAgentPhone(e.target.value)} placeholder="+27 82 123 4567" />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {step === 'style' && (
-                <div className="space-y-6">
-                  <Select
-                    label="Poster size"
-                    value={size}
-                    onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSize(e.target.value)}
-                    options={POSTER_SIZES.map((s) => ({ value: s.value, label: `${s.label} — ${s.hint}` }))}
-                  />
-                  <StyleSelector
-                    selectedColors={palette}
-                    onSelectColors={setPalette}
-                    selectedFontFamily={fontFamily}
-                    onSelectFontFamily={(f: string) => setFontFamily(f === 'serif' ? 'Playfair Display, serif' : f === 'monospace' ? 'Oswald, sans-serif' : 'Inter, sans-serif')}
-                    selectedFontWeight={fontWeight}
-                    onSelectFontWeight={setFontWeight}
-                    includeIcons={includeIcons}
-                    onIncludeIcons={setIncludeIcons}
-                  />
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Layout style</label>
-                    <div className="grid grid-cols-2 gap-3">
-                      {LAYOUT_STYLES.map((layout) => (
-                        <button
-                          key={layout.id}
-                          onClick={() => setLayoutStyle(layout.id)}
-                          className={`p-3 rounded-lg border-2 text-left ${layoutStyle === layout.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
-                        >
-                          <p className="font-medium text-sm">{layout.label}</p>
-                          <p className="text-xs text-gray-500">{layout.description}</p>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {step === 'details' && (
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Header</label>
-                    <Input value={details.header} onChange={(e) => updateDetail('header', e.target.value)} placeholder="e.g., Just Listed" />
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {HEADER_OPTIONS.map((option) => (
-                        <button
-                          key={option}
-                          onClick={() => updateDetail('header', option)}
-                          className={`px-3 py-1 rounded-full text-sm ${details.header === option ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-                        >
-                          {option}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Price</label>
-                      <Input value={details.price} onChange={(e) => updateDetail('price', e.target.value)} placeholder="R 2,950,000" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Location</label>
-                      <Input value={details.location} onChange={(e) => updateDetail('location', e.target.value)} placeholder="Sandton, Johannesburg" />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Property type</label>
-                      <select className="w-full border rounded p-2 text-sm" value={details.propertyType} onChange={(e) => updateDetail('propertyType', e.target.value)}>
-                        <option value="">Select type...</option>
-                        {PROPERTY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Bedrooms</label>
-                      <Input value={details.bedrooms} onChange={(e) => updateDetail('bedrooms', e.target.value)} placeholder="3" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Bathrooms</label>
-                      <Input value={details.bathrooms} onChange={(e) => updateDetail('bathrooms', e.target.value)} placeholder="2" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Area</label>
-                      <Input value={details.squareMeters} onChange={(e) => updateDetail('squareMeters', e.target.value)} placeholder="250 m²" />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Key features</label>
-                    <Textarea value={details.keyFeatures} onChange={(e) => updateDetail('keyFeatures', e.target.value)} placeholder="One feature per line" rows={3} />
-                  </div>
-                  {!listingId && (
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Subtext</label>
-                      <Input value={details.subtext} onChange={(e) => updateDetail('subtext', e.target.value)} placeholder="Short supporting line" />
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Contact</label>
-                    <Input value={details.contact} onChange={(e) => updateDetail('contact', e.target.value)} placeholder="Phone / email / website" />
-                  </div>
-                </div>
-              )}
-
-              {step === 'review' && (
-                <div className="space-y-3 text-sm">
-                  <p><span className="font-medium">Listing:</span> {listing ? `${listing.address}${listing.city ? ', ' + listing.city : ''}` : 'General poster'}</p>
-                  <p><span className="font-medium">Size:</span> {size}</p>
-                  <p><span className="font-medium">Photos:</span> {selectedPhotos.length}</p>
-                  <p><span className="font-medium">Layout:</span> {LAYOUT_STYLES.find((l) => l.id === layoutStyle)?.label}</p>
-                  <p><span className="font-medium">Style:</span> {fontFamily} · {fontWeight}</p>
-                  <p><span className="font-medium">Agent:</span> {includeAgent ? 'Included' : 'Not included'}</p>
-                  <p className="text-gray-500">5 credits per design.</p>
-                </div>
-              )}
-
-              {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
-
-              <div className="flex justify-between gap-3 mt-6 sticky bottom-0 bg-white pt-4 border-t">
-                <Button variant="ghost" onClick={() => setStep(stepIndex > 0 ? steps[stepIndex - 1].key : 'review')} disabled={stepIndex === 0}>
-                  Back
-                </Button>
-                {step !== 'review' ? (
-                  <Button onClick={() => setStep(steps[stepIndex + 1].key)} disabled={!canContinue}>
-                    Continue
-                  </Button>
-                ) : (
-                  <Button onClick={generate} loading={generating}>
-                    {generating ? 'Designing…' : 'Generate poster (5 credits)'}
-                  </Button>
-                )}
+              <div className="grid grid-cols-2 gap-3">
+                {POSTER_TEMPLATES.filter((t) => t.category === templateCategory).map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => selectTemplate(t)}
+                    className={`p-3 rounded-lg border-2 text-left transition-all ${templateId === t.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
+                  >
+                    <p className="font-medium text-sm text-gray-900">{t.name}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{t.description}</p>
+                  </button>
+                ))}
               </div>
-            </>
+            </div>
+
+            <StyleSelector
+              selectedColors={palette}
+              onSelectColors={setPalette}
+              selectedFontFamily={fontFamily}
+              onSelectFontFamily={(f: string) => setFontFamily(f === 'serif' ? 'Playfair Display, serif' : f === 'monospace' ? 'Oswald, sans-serif' : 'Inter, sans-serif')}
+              selectedFontWeight={fontWeight}
+              onSelectFontWeight={setFontWeight}
+              includeIcons={includeIcons}
+              onIncludeIcons={setIncludeIcons}
+            />
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Layout Style</label>
+              <div className="grid grid-cols-2 gap-3">
+                {LAYOUT_STYLES.map((layout) => (
+                  <button
+                    key={layout.id}
+                    onClick={() => setLayoutStyle(layout.id)}
+                    className={`p-3 rounded-lg border-2 text-left transition-all ${layoutStyle === layout.id ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}
+                  >
+                    <p className="font-medium text-sm text-gray-900">{layout.label}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{layout.description}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    return (
+      <div>
+        <div className="text-center mb-6">
+          <div className="w-16 h-16 mx-auto bg-gradient-to-br from-purple-500 to-pink-600 rounded-2xl flex items-center justify-center mb-4">
+            <span className="text-3xl">🏠</span>
+          </div>
+          <h3 className="text-lg font-semibold text-gray-900 mb-2">Property Details</h3>
+          <p className="text-gray-500">Add information to display on your poster</p>
+        </div>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Header Text *</label>
+            <Input placeholder="e.g., Just Listed!" value={details.header} onChange={(e) => updateDetail('header', e.target.value)} />
+            <div className="mt-2 flex flex-wrap gap-2">
+              {HEADER_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  onClick={() => updateDetail('header', option)}
+                  className={`px-3 py-1 rounded-full text-sm transition-colors ${details.header === option ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Price *</label>
+              <Input placeholder="e.g., R2,950,000" value={details.price} onChange={(e) => updateDetail('price', e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Location *</label>
+              <Input placeholder="e.g., Sandton, Johannesburg" value={details.location} onChange={(e) => updateDetail('location', e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Property Type *</label>
+              <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" value={details.propertyType} onChange={(e) => updateDetail('propertyType', e.target.value)}>
+                <option value="">Select type...</option>
+                {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Square Meters *</label>
+              <Input placeholder="e.g., 250m²" value={details.squareMeters} onChange={(e) => updateDetail('squareMeters', e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Bedrooms *</label>
+              <Input placeholder="e.g., 4" value={details.bedrooms} onChange={(e) => updateDetail('bedrooms', e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Bathrooms *</label>
+              <Input placeholder="e.g., 3" value={details.bathrooms} onChange={(e) => updateDetail('bathrooms', e.target.value)} />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Key Features *</label>
+            <Textarea placeholder="Enter key features, one per line..." value={details.keyFeatures} onChange={(e) => updateDetail('keyFeatures', e.target.value)} rows={4} />
+            <p className="text-xs text-gray-500 mt-1">Separate each feature with a new line</p>
+          </div>
+
+          {!listingId && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Subtext</label>
+              <Input placeholder="Short supporting line" value={details.subtext} onChange={(e) => updateDetail('subtext', e.target.value)} />
+            </div>
           )}
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Contact</label>
+            <Input placeholder="Phone / email / website" value={details.contact} onChange={(e) => updateDetail('contact', e.target.value)} />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/50 transition-opacity" onClick={onClose} />
+      <div className="relative min-h-screen flex items-center justify-center p-4">
+        <div className="relative bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+          <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">Create Poster</h2>
+                <p className="text-sm text-gray-500 mt-1">Follow the steps to create your poster</p>
+              </div>
+              <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
+                <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {steps.map((s, index) => (
+                <React.Fragment key={s.key}>
+                  <div className="flex items-center gap-2">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${index <= stepIndex ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'}`}>
+                      {index + 1}
+                    </div>
+                    <span className={`text-sm ${index <= stepIndex ? 'text-gray-900' : 'text-gray-500'}`}>{s.label}</span>
+                  </div>
+                  {index < steps.length - 1 && (
+                    <div className={`flex-1 h-0.5 mx-2 ${index < stepIndex ? 'bg-blue-600' : 'bg-gray-200'}`} />
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+
+          <div className="p-6">
+            {design ? (
+              editing ? (
+                <PosterEditor
+                  design={{ id: design.id, size: design.size, width: design.width, height: design.height, layers: design.layers }}
+                  onClose={() => { setEditing(false); onClose() }}
+                  onSaved={(d) => setDesign({ ...design, layers: d.layers })}
+                />
+              ) : (
+                <div>
+                  <PosterPreview
+                    design={{
+                      width: design.width,
+                      height: design.height,
+                      background:
+                        (design.layers as any[]).find(
+                          (l) =>
+                            l.type === 'rectangle' &&
+                            Math.abs((l.x ?? 0)) < 1 &&
+                            Math.abs((l.y ?? 0)) < 1 &&
+                            Math.abs((l.w ?? 0) - design.width) < 1 &&
+                            Math.abs((l.h ?? 0) - design.height) < 1
+                        )?.color ?? '#ffffff',
+                      layers: design.layers,
+                    }}
+                  />
+                  <div className="flex gap-3 mt-4 justify-end flex-wrap">
+                    <Button onClick={() => setEditing(true)}>Edit in full editor</Button>
+                    <Button variant="outline" onClick={() => { setDesign(null); setEditing(false) }}>Create another</Button>
+                    <Button onClick={onClose}>Done</Button>
+                  </div>
+                </div>
+              )
+            ) : (
+              <>
+                {stepContent()}
+                {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
+
+                <div className="sticky bottom-0 bg-gray-50 border-t border-gray-200 px-6 py-4 -mx-6">
+                  <div className="flex justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setStep(steps[stepIndex - 1]?.key ?? 'details')}
+                      disabled={stepIndex === 0}
+                      className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Back
+                    </button>
+                    {step === 'details' ? (
+                      <button
+                        type="button"
+                        onClick={generate}
+                        disabled={generating || !detailsComplete}
+                        className="px-6 py-2 rounded-lg text-white font-medium transition-all bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      >
+                        {generating ? 'Designing…' : 'Generate Poster (5 credits)'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setStep(steps[stepIndex + 1].key)}
+                        disabled={!canContinue}
+                        className="px-6 py-2 rounded-lg text-white font-medium transition-all bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      >
+                        {step === 'upload' && needsMorePhotos ? `Upload ${photoCount - selectedPhotos.length} more` : 'Continue'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
