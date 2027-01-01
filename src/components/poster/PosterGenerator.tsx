@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
+import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
 import { Textarea, Select } from '@/components/ui/Input'
 
@@ -149,7 +150,8 @@ export default function PosterGenerator({
   const [style, setStyle] = useState('')
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [design, setDesign] = useState<PosterDesign | null>(null)
+  const [design, setDesign] = useState<{ id: string; size: string; width: number; height: number; layers: any[]; createdAt?: string } | null>(null)
+  const [editing, setEditing] = useState(false)
 
   const handleLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -196,15 +198,54 @@ export default function PosterGenerator({
           <p className="text-sm text-gray-500 mb-4">{listingTitle}</p>
 
           {design ? (
-            <div>
-              <PosterPreview design={design} />
-              <div className="flex gap-3 mt-4 justify-end">
-                <Button variant="outline" onClick={() => setDesign(null)}>
-                  Try another design
-                </Button>
-                <Button onClick={onClose}>Done</Button>
+            editing ? (
+              <PosterEditor
+                design={{
+                  id: design.id,
+                  size: design.size,
+                  width: design.width,
+                  height: design.height,
+                  layers: design.layers,
+                }}
+                onClose={() => {
+                  setEditing(false)
+                  onClose()
+                }}
+                onSaved={(d) => setDesign({ ...design, layers: d.layers })}
+              />
+            ) : (
+              <div>
+                <PosterPreview
+                  design={{
+                    width: design.width,
+                    height: design.height,
+                    background:
+                      (design.layers as any[]).find(
+                        (l) =>
+                          l.type === 'rectangle' &&
+                          Math.abs((l.x ?? 0)) < 1 &&
+                          Math.abs((l.y ?? 0)) < 1 &&
+                          Math.abs((l.w ?? 0) - design.width) < 1 &&
+                          Math.abs((l.h ?? 0) - design.height) < 1
+                      )?.color ?? '#ffffff',
+                    layers: design.layers,
+                  }}
+                />
+                <div className="flex gap-3 mt-4 justify-end flex-wrap">
+                  <Button onClick={() => setEditing(true)}>Edit in full editor</Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDesign(null)
+                      setEditing(false)
+                    }}
+                  >
+                    Try another design
+                  </Button>
+                  <Button onClick={onClose}>Done</Button>
+                </div>
               </div>
-            </div>
+            )
           ) : (
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-4">

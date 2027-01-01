@@ -42,6 +42,12 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 - [x] "Poster" button + dialog on `/crm/listings` (size 1080x1350/1080x1080/1080x1920, optional logo upload, optional style, preview, try-another)
 - [x] Model configurable via `REPLICATE_POSTER_MODEL` (default `anthropic/claude-sonnet-5.6`)
 
+### AI Posters (Stage 2)
+- [x] `/api/poster/save` — update layers/width/height/size, ownership-checked, free (no extra credit)
+- [x] `PosterEditor` (Konva + react-konva): select/move (drag)/resize/rotate (Transformer)/delete, edit text (text/font/size/colour/align), replace image (upload), add text/rectangle/circle/line/logo, reorder (forward/backward), undo/redo, zoom, save, PNG/PDF export (jsPDF)
+- [x] Wired into generator: after generate, "Edit in full editor" opens Konva; "Save" persists to poster_designs; PNG/PDF download
+- [x] Deps added: konva, react-konva, jspdf
+
 ### Technical Foundation
 - [x] Supabase client configuration
 - [x] Database types and interfaces
@@ -77,6 +83,8 @@ Stagefy is a comprehensive real estate media creation platform built with Next.j
 | `src/components/poster/PosterGenerator.tsx` | Poster dialog + layer preview | ✅ Complete |
 | `src/lib/poster/types.ts` | Poster design/layer types + size options | ✅ Complete |
 | `supabase/migrations/009_poster_designs.sql` | poster_designs table + RLS | ✅ Complete |
+| `src/app/api/poster/save/route.ts` | Save poster edits (free) | ✅ Complete |
+| `src/components/poster/PosterEditor.tsx` | Konva editor (move/resize/rotate/delete, text/colour, replace image, add shapes/logo, reorder, undo/redo, zoom, PNG/PDF) | ✅ Complete |
 | `src/lib/` | Utilities & types | ✅ Complete |
 | `src/components/ui/` | UI components | ✅ Complete |
 | `src/components/layout/` | Layout components | ✅ Complete |
@@ -199,3 +207,4 @@ PAYFAST_ENVIRONMENT=sandbox # or 'live'
 | 2026-08-15 | Added admin user usage history tab with chronological activity feed, agent name mapping, and time range filters (24h/7d/30d/all/custom) |
 | 2026-08-15 | Built Video Make Studio: batch image-to-video wizard with 7 steps (format, images, calling card, generate, review, transition, finish), sequential Replicate processing, FFmpeg WASM stitching, credit reservation/refund, retry logic, and media library save |
 | 2027-01-01 | Stage 1 AI Posters: poster_designs table + RLS, 1-credit poster_generation cost, /api/poster/generate (auth, ownership, real data + photos, Replicate claude-sonnet-5.6, JSON validate/retry, save, refund), and Poster button + dialog with preview on /crm/listings. Model configurable via REPLICATE_POSTER_MODEL. |
+| 2027-01-01 | Stage 2 Konva poster editor: /api/poster/save (free edits), PosterEditor (select/move/resize/rotate/delete, edit text/font/colour/align, replace image, add text/shape/logo, reorder, undo/redo, zoom, save, PNG/PDF via jsPDF), wired into generator; added konva/react-konva/jspdf. |
