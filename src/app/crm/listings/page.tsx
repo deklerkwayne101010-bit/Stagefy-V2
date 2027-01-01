@@ -9,6 +9,7 @@ import { Input, Textarea, Select } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { useAuth } from '@/lib/auth-context'
 import PosterGenerator from '@/components/poster/PosterGenerator'
+import PosterGallery from '@/components/poster/PosterGallery'
 
 // Helper to get auth headers for API calls
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -51,6 +52,7 @@ export default function ListingsPage() {
   const [editingListing, setEditingListing] = useState<Listing | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [posterFor, setPosterFor] = useState<Listing | null>(null)
+  const [showGallery, setShowGallery] = useState(false)
 
   // Form state
   const [formData, setFormData] = useState({
@@ -231,6 +233,12 @@ export default function ListingsPage() {
               { value: 'land', label: 'Land' },
             ]}
           />
+          <Button variant="outline" onClick={() => setShowGallery(true)}>
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            My Posters
+          </Button>
           <Button onClick={handleAdd}>
             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
@@ -423,6 +431,8 @@ export default function ListingsPage() {
           onClose={() => setPosterFor(null)}
         />
       )}
+
+      {showGallery && <PosterGallery onClose={() => setShowGallery(false)} />}
     </div>
   )
 }

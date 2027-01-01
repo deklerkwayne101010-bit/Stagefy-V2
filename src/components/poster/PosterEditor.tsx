@@ -110,6 +110,12 @@ export default function PosterEditor({
   const [zoom, setZoom] = useState(1)
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
+  const [chatMessages, setChatMessages] = useState<{ role: 'user' | 'ai'; content: string }[]>([])
+  const [chatInput, setChatInput] = useState('')
+  const [chatSending, setChatSending] = useState(false)
+  const [inlineEdit, setInlineEdit] = useState<{ layerId: string } | null>(null)
+  const [inlineText, setInlineText] = useState('')
+  const finishingRef = useRef(false)
 
   const layersRef = useRef(layers)
   layersRef.current = layers
@@ -210,6 +216,8 @@ export default function PosterEditor({
   }
 
   const selectedLayer = useMemo(() => layers.find((l) => l.id === selectedId) ?? null, [layers, selectedId])
+
+  const inlineLayer = inlineEdit ? layers.find((l) => l.id === inlineEdit.layerId) ?? null : null
 
   const deleteSelected = useCallback(() => {
     if (!selectedId) return
@@ -398,6 +406,56 @@ export default function PosterEditor({
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedId, undo, redo, deleteSelected])
 
+  const applyAILayers = (newLayers: PosterLayer[]) => {
+    const withIds = newLayers.map((l, i) => ({ ...l, id: uid() || `AI${i}` }) as EditableLayer)
+    commit(withIds)
+    setSelectedId(null)
+    setSelectedNode(null)
+    setStatus('AI updated the design — click Save to keep')
+  }
+
+  const sendChat = async (message: string, mode: 'chat' | 'fix' = 'chat') => {
+    const text = message.trim()
+    if (mode === 'chat' && !text) return
+    if (chatSending) return
+    setChatSending(true)
+    setStatus(null)
+    const userMsg = text || (mode === 'fix' ? 'Fix any layout or readability issues in this poster.' : '')
+    setChatMessages((prev) => [...prev, { role: 'user', content: userMsg }])
+    try {
+      const res = await fetch('/api/poster/chat', {
+        method: 'POST',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ designId: design.id, message: userMsg, mode, layers: layersRef.current.map(({ id, ...l }) => l) }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'AI edit failed')
+      applyAILayers(data.layers)
+      setChatMessages((prev) => [...prev, { role: 'ai', content: mode === 'fix' ? 'Done — I improved the layout. Review, then click Save.' : 'Done — I applied that change. Review, then click Save.' }])
+    } catch (e: any) {
+      setChatMessages((prev) => [...prev, { role: 'ai', content: `Error: ${e?.message || 'failed'}` }])
+      setStatus(e?.message || 'AI edit failed')
+    } finally {
+      setChatSending(false)
+    }
+  }
+
+  const openInline = (layerId: string) => {
+    const l = layersRef.current.find((x) => x.id === layerId)
+    if (!l || l.type !== 'text') return
+    setInlineEdit({ layerId })
+    setInlineText(l.text)
+  }
+
+  const commitInline = () => {
+    if (finishingRef.current || !inlineEdit) return
+    finishingRef.current = true
+    const l = layersRef.current.find((x) => x.id === inlineEdit.layerId)
+    if (l && l.type === 'text') updateLayer(l.id, (x) => ({ ...x, text: inlineText }))
+    setInlineEdit(null)
+    setTimeout(() => { finishingRef.current = false }, 0)
+  }
+
   const displayScale = fitScale * zoom
 
   return (
@@ -425,7 +483,7 @@ export default function PosterEditor({
                 className="w-full max-w-[560px] overflow-hidden rounded-lg border border-gray-200"
                 style={{ aspectRatio: `${width}/${height}` }}
               >
-                <div style={{ width, height, transform: `scale(${displayScale})`, transformOrigin: '0 0' }}>
+                <div style={{ position: 'relative', width, height, transform: `scale(${displayScale})`, transformOrigin: '0 0' }}>
                   <Stage width={width} height={height} ref={stageRef}>
                     <Layer>
                       <Rect
@@ -468,6 +526,10 @@ export default function PosterEditor({
                               align={layer.align ?? 'left'}
                               verticalAlign={layer.valign ?? 'top'}
                               wrap="word"
+                              onDoubleClick={(e: any) => {
+                                e.cancelBubble = true
+                                openInline(layer.id)
+                              }}
                             />
                           )
                         }
@@ -520,6 +582,19 @@ export default function PosterEditor({
                       />
                     </Layer>
                   </Stage>
+                  {inlineLayer && inlineLayer.type === 'text' && (
+                    <textarea
+                      autoFocus
+                      value={inlineText}
+                      onChange={(e) => setInlineText(e.target.value)}
+                      onBlur={commitInline}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitInline() }
+                        if (e.key === 'Escape') { setInlineEdit(null) }
+                      }}
+                      style={{ position: 'absolute', left: inlineLayer.x, top: inlineLayer.y, width: inlineLayer.w, height: inlineLayer.h, fontSize: inlineLayer.fontSize, fontFamily: inlineLayer.fontFamily, fontWeight: inlineLayer.fontWeight as any, color: inlineLayer.color, textAlign: inlineLayer.align ?? 'left', padding: 0, border: '1px solid #2563eb', background: 'rgba(255,255,255,0.92)', resize: 'none', zIndex: 1000, overflow: 'hidden' }}
+                    />
+                  )}
                 </div>
               </div>
               <div className="flex gap-2 mt-3 flex-wrap justify-center">
@@ -529,6 +604,31 @@ export default function PosterEditor({
                 <Button size="sm" variant="outline" onClick={() => onAddShape('line')}>Add line</Button>
                 <Button size="sm" variant="outline" onClick={onAddLogo}>Add logo</Button>
                 <input id="logo-upload" type="file" accept="image/*" onChange={onLogoUploadChange} className="hidden" />
+              </div>
+              <div className="mt-4 w-full max-w-[560px]">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm font-semibold">Chat with AI</p>
+                  <Button size="sm" variant="outline" onClick={() => sendChat('', 'fix')} disabled={chatSending}>Fix design</Button>
+                </div>
+                <div className="border rounded-lg p-2 h-40 overflow-y-auto space-y-2 bg-gray-50">
+                  {chatMessages.length === 0 && <p className="text-xs text-gray-500">Ask for a change (e.g. make the price bigger) or click Fix design.</p>}
+                  {chatMessages.map((m, i) => (
+                    <div key={i} className={`text-sm ${m.role === 'user' ? 'text-right' : ''}`}>
+                      <span className={`inline-block rounded px-2 py-1 ${m.role === 'user' ? 'bg-blue-600 text-white' : 'bg-white border'}`}>{m.content}</span>
+                    </div>
+                  ))}
+                  {chatSending && <p className="text-xs text-gray-500">AI is editing…</p>}
+                </div>
+                <div className="flex gap-2 mt-2">
+                  <input
+                    className="flex-1 border rounded p-2 text-sm"
+                    placeholder="Ask for a change…"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(chatInput); setChatInput('') } }}
+                  />
+                  <Button size="sm" onClick={() => { sendChat(chatInput); setChatInput('') }} disabled={chatSending}>Send</Button>
+                </div>
               </div>
             </div>
 
