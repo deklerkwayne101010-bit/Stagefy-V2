@@ -719,6 +719,10 @@ function CustomPosterWizard({
     )
   }
 
+  if (generating) {
+    return <ProgressOverlay />
+  }
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       <div className="fixed inset-0 bg-black/50 transition-opacity" onClick={onClose} />
@@ -891,6 +895,33 @@ function PosterResult({
   )
 }
 
+function ProgressOverlay() {
+  const [progress, setProgress] = React.useState(5)
+  const [status, setStatus] = React.useState('Preparing your request…')
+  React.useEffect(() => {
+    const messages = ['Designing your poster…', 'Reviewing the layout…', 'Refining details…', 'Saving your poster…']
+    let i = 0
+    const t = setInterval(() => {
+      setProgress((p) => Math.min(95, p + Math.random() * 8 + 2))
+      setStatus(messages[i % messages.length])
+      i += 1
+    }, 3000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center">
+      <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-2xl">
+        <h3 className="text-lg font-semibold text-gray-900 mb-1">Generating your poster</h3>
+        <p className="text-sm text-gray-500 mb-4">{status}</p>
+        <div className="w-full bg-gray-200 rounded-full h-2.5">
+          <div className="bg-blue-600 h-2.5 rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
+        </div>
+        <p className="text-xs text-gray-400 mt-3">This can take up to a minute. Please don&apos;t close this window.</p>
+      </div>
+    </div>
+  )
+}
+
 export default function PosterGenerator(props: {
   listingId?: string
   listingTitle?: string
@@ -961,6 +992,7 @@ export default function PosterGenerator(props: {
   }
 
   const handleWizardComplete = (type: PosterTemplateType, data: any) => {
+    setGenerating(true)
     const details: any = { ...EMPTY_DETAILS }
     if (data.propertyDetails) Object.assign(details, data.propertyDetails)
     if (data.holidayName) details.header = data.holidayName
@@ -995,6 +1027,10 @@ export default function PosterGenerator(props: {
         style: data.generatedPrompt || undefined,
       })
     })()
+  }
+
+  if (generating) {
+    return <ProgressOverlay />
   }
 
   if (design) {
