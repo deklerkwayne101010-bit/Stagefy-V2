@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
 import { StyleSelector } from '@/components/templates/StyleSelector'
-import { POSTER_TEMPLATES, POSTER_TEMPLATE_CATEGORIES, type PosterTemplate, type PosterTemplateCategory } from '@/lib/poster/templates'
+import { POSTER_TEMPLATES, POSTER_TEMPLATE_TYPES, type PosterTemplate, type PosterTemplateType } from '@/lib/poster/templates'
 import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
 import { Textarea, Select, Input } from '@/components/ui/Input'
@@ -163,6 +163,7 @@ type Details = {
   bathrooms: string
   squareMeters: string
   keyFeatures: string
+  quote: string
   subtext: string
   contact: string
 }
@@ -176,6 +177,7 @@ const EMPTY_DETAILS: Details = {
   bathrooms: '',
   squareMeters: '',
   keyFeatures: '',
+  quote: '',
   subtext: '',
   contact: '',
 }
@@ -196,7 +198,7 @@ export default function PosterGenerator({
   const { user } = useAuth()
   const [step, setStep] = useState<Step>('frames')
   const [templateId, setTemplateId] = useState('custom')
-  const [templateCategory, setTemplateCategory] = useState<PosterTemplateCategory>('holiday')
+  const [templateType, setTemplateType] = useState<PosterTemplateType>('professional')
   const [size, setSize] = useState<string>('1080x1350')
   const [listing, setListing] = useState<any>(null)
   const [availablePhotos, setAvailablePhotos] = useState<string[]>([])
@@ -562,18 +564,21 @@ export default function PosterGenerator({
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Template</label>
               <div className="flex gap-2 flex-wrap mb-3">
-                {POSTER_TEMPLATE_CATEGORIES.map((c) => (
+                {POSTER_TEMPLATE_TYPES.map((t) => (
                   <button
-                    key={c.value}
-                    onClick={() => setTemplateCategory(c.value)}
-                    className={`px-3 py-1 rounded-full text-sm transition-colors ${templateCategory === c.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                    key={t.value}
+                    onClick={() => {
+                      setTemplateType(t.value)
+                      if (!POSTER_TEMPLATES.some((x) => x.id === templateId && x.type === t.value)) setTemplateId('custom')
+                    }}
+                    className={`px-3 py-1 rounded-full text-sm transition-colors ${templateType === t.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
                   >
-                    {c.label}
+                    {t.icon} {t.label}
                   </button>
                 ))}
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {POSTER_TEMPLATES.filter((t) => t.category === templateCategory).map((t) => (
+                {POSTER_TEMPLATES.filter((t) => t.type === templateType).map((t) => (
                   <button
                     key={t.id}
                     onClick={() => selectTemplate(t)}
@@ -685,6 +690,13 @@ export default function PosterGenerator({
             <Textarea placeholder="Enter key features, one per line..." value={details.keyFeatures} onChange={(e) => updateDetail('keyFeatures', e.target.value)} rows={4} />
             <p className="text-xs text-gray-500 mt-1">Separate each feature with a new line</p>
           </div>
+
+          {templateType === 'testimonial' && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Testimonial / Quote</label>
+              <Textarea placeholder="Enter the client review or quote" value={details.quote} onChange={(e) => updateDetail('quote', e.target.value)} rows={3} />
+            </div>
+          )}
 
           {!listingId && (
             <div>
