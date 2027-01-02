@@ -427,7 +427,7 @@ export async function POST(request: Request) {
         .limit(20)
       const available = (photos || []).map((p: any) => p.url).filter((u: string) => typeof u === 'string' && u)
       const requested = Array.isArray(requestedPhotoUrls) ? requestedPhotoUrls.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0) : []
-      const selected = requested.length ? requested.filter((u) => available.includes(u)) : available
+      const selected = requested.length ? requested : available
       const limit = Math.min(8, Math.max(1, Number(photoCount) || selected.length || 1))
       photoUrls.push(...selected.slice(0, limit))
     } else if (Array.isArray(requestedPhotoUrls)) {

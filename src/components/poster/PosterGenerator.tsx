@@ -6,6 +6,11 @@ import { useAuth } from '@/lib/auth-context'
 import { supabase, uploadImage } from '@/lib/supabase'
 import { POSTER_SIZES, type PosterDesign, type PosterLayer } from '@/lib/poster/types'
 import { StyleSelector } from '@/components/templates/StyleSelector'
+import { ProfessionalTemplateWizard } from '@/components/templates/ProfessionalTemplateWizard'
+import { InfographicWizard } from '@/components/templates/InfographicWizard'
+import { HolidayPromoWizard } from '@/components/templates/HolidayPromoWizard'
+import { TestimonialWizard } from '@/components/templates/TestimonialWizard'
+import { AgentShowcaseWizard } from '@/components/templates/AgentShowcaseWizard'
 import { POSTER_TEMPLATES, POSTER_TEMPLATE_TYPES, type PosterTemplate, type PosterTemplateType } from '@/lib/poster/templates'
 import PosterEditor from './PosterEditor'
 import { Button } from '@/components/ui/Button'
@@ -184,7 +189,7 @@ const EMPTY_DETAILS: Details = {
 
 type Step = 'frames' | 'upload' | 'agent' | 'style' | 'details'
 
-export default function PosterGenerator({
+function CustomPosterWizard({
   listingId,
   listingTitle,
   onClose,
@@ -820,6 +825,271 @@ export default function PosterGenerator({
                 </div>
               </>
             )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+type AgentProfile = {
+  name: string
+  email: string
+  phone: string
+  agency?: string
+  photoUrl?: string | null
+  logoUrl?: string | null
+}
+
+const TYPE_CARDS: { value: PosterTemplateType; label: string; icon: string; description: string; ai: boolean }[] = [
+  { value: 'professional', label: 'Professional', icon: '👔', description: 'Clean and corporate', ai: true },
+  { value: 'infographic', label: 'Infographic', icon: '📊', description: 'Data-driven visuals', ai: true },
+  { value: 'holiday', label: 'Holiday Promos', icon: '🎉', description: 'SA holiday posters', ai: true },
+  { value: 'testimonial', label: 'Testimonials', icon: '💬', description: 'Client reviews & ratings', ai: true },
+  { value: 'agent_showcase', label: 'Agent Showcase', icon: '🌟', description: 'Agent personal branding', ai: true },
+  { value: 'custom', label: 'Custom', icon: '✨', description: 'Design your own', ai: false },
+]
+
+function PosterResult({
+  design,
+  onClose,
+  onSaved,
+  onRestart,
+}: {
+  design: any
+  onClose: () => void
+  onSaved: (design: any) => void
+  onRestart: () => void
+}) {
+  const [editing, setEditing] = useState(false)
+  if (editing) {
+    return (
+      <PosterEditor
+        design={design}
+        onClose={onClose}
+        onSaved={(d) => onSaved(d)}
+      />
+    )
+  }
+  const background =
+    (design.layers as any[]).find(
+      (l) =>
+        l.type === 'rectangle' &&
+        Math.abs((l.x ?? 0)) < 1 &&
+        Math.abs((l.y ?? 0)) < 1 &&
+        Math.abs((l.w ?? 0) - design.width) < 1 &&
+        Math.abs((l.h ?? 0) - design.height) < 1
+    )?.color ?? '#ffffff'
+  return (
+    <div>
+      <PosterPreview design={{ width: design.width, height: design.height, background, layers: design.layers }} />
+      <div className="flex gap-3 mt-4 justify-end flex-wrap">
+        <Button onClick={() => setEditing(true)}>Edit in full editor</Button>
+        <Button variant="outline" onClick={onRestart}>Create another</Button>
+        <Button onClick={onClose}>Done</Button>
+      </div>
+    </div>
+  )
+}
+
+export default function PosterGenerator(props: {
+  listingId?: string
+  listingTitle?: string
+  onClose: () => void
+  onCreated?: (design: any) => void
+}) {
+  const { listingId, listingTitle, onClose, onCreated } = props
+  const [view, setView] = useState<'types' | 'wizard' | 'custom'>('types')
+  const [wizardType, setWizardType] = useState<PosterTemplateType | null>(null)
+  const [agentProfile, setAgentProfile] = useState<AgentProfile | null>(null)
+  const [design, setDesign] = useState<any>(null)
+  const [generating, setGenerating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session?.access_token) return
+        const res = await fetch('/api/agent-profile', { headers: { Authorization: `Bearer ${session.access_token}` } })
+        const data = await res.json()
+        if (data?.profile) {
+          setAgentProfile({
+            name: data.profile.name_surname || '',
+            email: data.profile.email || '',
+            phone: data.profile.phone || '',
+            agency: data.profile.agency_brand || undefined,
+            photoUrl: data.profile.photo_url || null,
+            logoUrl: data.profile.logo_url || null,
+          })
+        }
+      } catch {
+        // ignore
+      }
+    })()
+  }, [])
+
+  const fetchListingPhotos = async (): Promise<string[]> => {
+    if (!listingId) return []
+    const { data } = await supabase
+      .from('media_items')
+      .select('url')
+      .eq('listing_id', listingId)
+      .eq('type', 'image')
+      .order('created_at', { ascending: true })
+      .limit(8)
+    return (data || []).map((p: any) => p.url).filter((u: string) => typeof u === 'string' && u)
+  }
+
+  const generatePoster = async (payload: any) => {
+    setGenerating(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/poster/generate', {
+        method: 'POST',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to generate poster')
+      setDesign(data.design)
+      onCreated?.(data.design)
+    } catch (e: any) {
+      setError(e?.message || 'Failed to generate poster')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleWizardComplete = (type: PosterTemplateType, data: any) => {
+    const details: any = { ...EMPTY_DETAILS }
+    if (data.propertyDetails) Object.assign(details, data.propertyDetails)
+    if (data.holidayName) details.header = data.holidayName
+    if (data.clientName) {
+      details.header = data.clientName
+      details.quote = data.quote || ''
+    }
+    if (data.tagline) details.header = data.customTagline || data.tagline
+    if (type === 'testimonial') details.quote = data.quote || details.quote
+    details.agent = data.includeAgent ? agentProfile : null
+
+    const orientation = data.style?.orientation
+    const size = orientation === 'landscape' || orientation === 'square' ? '1080x1080' : '1080x1350'
+    const fontFamily = data.typography?.fontFamily === 'serif' ? 'Playfair Display, serif' : data.typography?.fontFamily === 'monospace' ? 'Oswald, sans-serif' : 'Inter, sans-serif'
+    const fontWeight = data.typography?.fontWeight || 'bold'
+    const layoutStyle = data.layout?.style || data.style?.visualStyle || 'hero'
+
+    void (async () => {
+      const photos = type === 'professional' && data.uploadedImages?.length ? data.uploadedImages : await fetchListingPhotos()
+      await generatePoster({
+        listingId: listingId || undefined,
+        size,
+        logoUrl: undefined,
+        photoUrls: photos,
+        photoCount: photos.length || 1,
+        details,
+        palette: data.selectedColors,
+        fontFamily,
+        fontWeight,
+        layoutStyle,
+        includeIcons: data.typography?.includeIcons ?? true,
+        style: data.generatedPrompt || undefined,
+      })
+    })()
+  }
+
+  if (design) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+        <div className="relative min-h-screen flex items-center justify-center p-4">
+          <div className="relative bg-white rounded-xl shadow-2xl max-w-2xl w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold text-gray-900">Your poster is ready</h2>
+              <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
+                <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+            <PosterResult
+              design={design}
+              onClose={onClose}
+              onSaved={(d) => setDesign(d)}
+              onRestart={() => { setDesign(null); setView('types') }}
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (view === 'wizard' && wizardType) {
+    const common = {
+      isOpen: true,
+      onClose: () => { setView('types'); setWizardType(null) },
+      agentProfile,
+    }
+    if (wizardType === 'professional') {
+      return (
+        <ProfessionalTemplateWizard
+          {...common}
+          hasAgentProfile={!!agentProfile?.name}
+          onComplete={(d) => handleWizardComplete('professional', d)}
+        />
+      )
+    }
+    if (wizardType === 'infographic') {
+      return <InfographicWizard {...common} onComplete={(d) => handleWizardComplete('infographic', d)} />
+    }
+    if (wizardType === 'holiday') {
+      return <HolidayPromoWizard {...common} onComplete={(d) => handleWizardComplete('holiday', d)} />
+    }
+    if (wizardType === 'testimonial') {
+      return <TestimonialWizard {...common} onComplete={(d) => handleWizardComplete('testimonial', d)} />
+    }
+    return <AgentShowcaseWizard {...common} onComplete={(d) => handleWizardComplete('agent_showcase', d)} />
+  }
+
+  if (view === 'custom') {
+    return <CustomPosterWizard {...props} onCreated={(d) => setDesign(d)} />
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative min-h-screen flex items-center justify-center p-4">
+        <div className="relative bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+          <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900">Create Poster</h2>
+              <p className="text-sm text-gray-500 mt-1">Choose a template type to get started</p>
+            </div>
+            <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg">
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div className="p-6">
+            {listingTitle && <p className="text-sm text-gray-500 mb-4">{listingTitle}</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {TYPE_CARDS.map((type) => (
+                <button
+                  key={type.value}
+                  onClick={() => {
+                    if (type.value === 'custom') setView('custom')
+                    else { setWizardType(type.value); setView('wizard') }
+                  }}
+                  className="p-4 rounded-lg border-2 text-center transition-all hover:border-gray-300"
+                >
+                  <span className="text-2xl">{type.icon}</span>
+                  <p className="font-medium text-gray-900 mt-2 text-sm">{type.label}</p>
+                  <p className="text-xs text-gray-500 mt-1">{type.description}</p>
+                  {type.ai && <span className="inline-block mt-1 text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded">✨ AI</span>}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
